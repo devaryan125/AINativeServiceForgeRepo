@@ -1,0 +1,27 @@
+# Feature 2 — Parts Reservation ADR
+
+**Status:** Proposed for mentor review; not approved for implementation.  
+**Related specification:** [Feature 2 — Parts Stock and Reservation](../../features/feature-2-parts-stock-reservation.md)
+
+## Context
+
+Two users may request the last unit of a part for different scheduled jobs. Only one can reserve it. ServiceForge uses an Angular UI, a Spring Boot backend, and an in-memory store that resets on restart. Existing scheduling and travel-buffer rules stay unchanged.
+
+## Decision
+
+- **Angular:** Add a reservation panel beside the calendar. Show stock and the full, partial, unavailable, or error result. Use a new request ID for each submission and reuse it for retries.
+- **Spring Boot:** Route reservations through one protected action. Within it, check the request ID, validate the scheduled job and part, calculate current availability, run the reservation critic, and save the accepted reservation and request result together. If no stock is available or a check fails, save nothing. For partial stock, reserve the available quantity and report the remainder without creating a backorder.
+- **Duplicate requests:** Replay the original result for a successful request with the same ID and details; reject reuse of that ID with different details. Do not cache rejected requests.
+- **MockDataStore:** Keep parts, reservations, and successful request records in memory. Available stock is on-hand stock minus active reservations; reserving does not change on-hand stock. Record the job, part, quantity, user, request ID, time, and status. Prepare changes before publishing them so a failure leaves neither a partial reservation nor a request record.
+- **Release:** Under the same protection, change an active reservation to released once. Repeating the release does not increase availability again.
+- **Critic and notes:** Run a trusted, local critic on the proposed reservation before finalization. A rejection or unavailable critic prevents finalization and leaves stock unchanged. Job notes are context only and cannot override system rules or the critic.
+
+**Scope for approval:** Release, notes, the critic, user identity, time, and status are not in the current Feature 2 specification. They are proposals for this assignment and need human approval and appropriate separate feature specifications before implementation. The identity source and critic rules remain open questions.
+
+## Reason
+
+Keeping the stock check and reservation write in one protected action prevents two requests from claiming the same last unit. Checking stock first and saving later would allow both requests to see the same availability. Request IDs also prevent retries from creating duplicates.
+
+## Impact
+
+**Risk:** Reservations and request IDs disappear on restart, and a process-local lock cannot protect multiple application instances. **Response:** Treat this as a single-instance mock design, make the reset clear to users, and require a separately approved transactional design before adding persistence or multiple instances.
