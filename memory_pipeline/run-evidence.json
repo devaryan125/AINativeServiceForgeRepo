@@ -1,0 +1,69 @@
+{
+  "recorded_at_utc": "2026-12-02T16:27:38Z",
+  "repository": "devaryan125/AINativeServiceForgeRepo",
+  "branch": "SessionB2/HomeTask",
+  "base_commit": "6cc2150",
+  "worktree_note": "The memory pipeline files were uncommitted when this evidence was collected.",
+  "environment": "local",
+  "model": "sentence-transformers/all-MiniLM-L6-v2",
+  "tokenizer": "cl100k_base",
+  "tokenizer_note": "Demonstration tokenizer; not verified against the active assistant model.",
+  "offline": true,
+  "tests": {
+    "command": "python -m unittest memory_pipeline.test_pipeline -v",
+    "passed": 11,
+    "failed": 0,
+    "skipped": 0
+  },
+  "fresh_store_run": {
+    "writes": {
+      "booking-overlap": "stored",
+      "reservation-atomicity": "stored",
+      "overlap-defect": "stored"
+    },
+    "selected": [
+      "reservation-atomicity",
+      "booking-overlap"
+    ],
+    "memory_tokens": 90,
+    "memory_ceiling": 500,
+    "task": "Review Feature 2 reservation atomicity and its relationship to existing job booking.",
+    "memory": [
+      {
+        "id": "reservation-atomicity",
+        "status": "current",
+        "source": "pipeline/rules/no-over-reservation.md"
+      },
+      {
+        "id": "booking-overlap",
+        "status": "approved",
+        "source": "pipeline/decisions/feature-1-decisions.md"
+      }
+    ]
+  },
+  "repeat_run": {
+    "writes": {
+      "booking-overlap": "duplicate",
+      "reservation-atomicity": "duplicate",
+      "overlap-defect": "duplicate"
+    },
+    "selected": [
+      "reservation-atomicity",
+      "booking-overlap"
+    ],
+    "memory_tokens": 90
+  },
+  "separate_process_semantic_query": {
+    "query": "How was the overlapping booking defect fixed?",
+    "selected": [
+      "booking-overlap",
+      "overlap-defect"
+    ],
+    "memory_tokens": 106
+  },
+  "limitations": [
+    "The demonstration is not connected to the live IDE agent loop.",
+    "Sensitive-data filtering is not a security or privacy boundary.",
+    "The demonstrated tokenizer is not verified for the active assistant model."
+  ]
+}
