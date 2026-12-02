@@ -38,6 +38,10 @@ That one line is the only input. Everything else below is how it gets turned int
 
 If any step produces something that doesn't match its input (a spec with no Definition of Done, code that doesn't match the spec, tests that can't run), stop and surface that to a human rather than proceeding on a guess. This pipeline has no silent fallback.
 
+## Memory demonstration
+
+The [local memory pipeline](../memory_pipeline/memory-audit-report.md) demonstrates post-turn writes and just-in-time Feature 2 context assembly. It is an opt-in standalone runner, not an automatic hook into Copilot or the BA → Developer → Tester handoffs. Repository files remain authoritative, and its training tokenizer is not a verified token counter for the active assistant model.
+
 ## Human checkpoints
 
 A human should look at the output of step 1 (the spec, including its acceptance criteria, edge cases, dependencies, and metrics) before step 2 starts — specs are cheap to correct, code is not. Everything else can run unattended unless something trips the safe-recovery condition above.
