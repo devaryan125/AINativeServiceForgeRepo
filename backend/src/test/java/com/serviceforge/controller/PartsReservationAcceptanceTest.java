@@ -1,0 +1,273 @@
+package com.serviceforge.controller;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.serviceforge.data.MockDataStore;
+import com.serviceforge.model.JobStatus;
+import com.serviceforge.service.PartsReservationService;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+
+/** Feature 2 baseline Definition-of-Done checks, through the HTTP controller. */
+class PartsReservationAcceptanceTest {
+    private final ObjectMapper json = new ObjectMapper();
+    private MockDataStore store;
+    private MockMvc http;
+
+    @BeforeEach
+    void setUp() {
+        store = new MockDataStore();
+        store.seed();
+        http = MockMvcBuilders.standaloneSetup(
+                new PartsReservationController(new PartsReservationService(store))).build();
+    }
+
+    private String payload(long part, long job, String quantity) {
+        return "{\"partId\":" + part + ",\"jobId\":" + job + ",\"quantity\":" + quantity + "}";
+    }
+
+    private MvcResult reserve(String key, String body) throws Exception {
+        var request = post("/api/reservations").contentType(MediaType.APPLICATION_JSON).content(body);
+        if (key != null) request.header("Idempotency-Key", key);
+        return http.perform(request).andReturn();
+    }
+
+    private JsonNode body(MvcResult result) throws Exception {
+        return json.readTree(result.getResponse().getContentAsString());
+    }
+
+    private JsonNode stock(long part) throws Exception {
+        MvcResult result = http.perform(get("/api/parts/{id}/stock", part)).andReturn();
+        assertEquals(200, result.getResponse().getStatus());
+        return body(result);
+    }
+
+    private void error(MvcResult result, int status) throws Exception {
+        assertEquals(status, result.getResponse().getStatus());
+        assertTrue(body(result).path("message").isTextual(), "ApiError must have a message");
+        assertFalse(body(result).path("message").asText().isBlank());
+    }
+
+    private JsonNode success(MvcResult result, int requested, int reserved, int unfilled,
+                             String outcome) throws Exception {
+        assertEquals(201, result.getResponse().getStatus());
+        JsonNode response = body(result);
+        assertEquals(requested, response.path("requestedQuantity").asInt(-1));
+        assertEquals(reserved, response.path("reservedQuantity").asInt(-1));
+        assertEquals(unfilled, response.path("unfilledQuantity").asInt(-1));
+        assertEquals(outcome, response.path("outcome").asText());
+        return response;
+    }
+
+    @Test
+    void stockCheckReportsOnHandReservedAndAvailable() throws Exception {
+        success(reserve("one", payload(101, 1, "3")), 3, 3, 0, "RESERVED");
+        JsonNode s = stock(101);
+        assertEquals(101, s.path("partId").asInt());
+        assertEquals(10, s.path("onHand").asInt(-1));
+        assertEquals(3, s.path("reserved").asInt(-1));
+        assertEquals(7, s.path("available").asInt(-1));
+    }
+
+    @Test
+    void fullAndPartialRequestsReserveOnlyAvailableStock() throws Exception {
+        success(reserve("full", payload(101, 1, "4")), 4, 4, 0, "RESERVED");
+        assertEquals(6, stock(101).path("available").asInt());
+        success(reserve("exact", payload(101, 1, "6")), 6, 6, 0, "RESERVED");
+        assertEquals(0, stock(101).path("available").asInt());
+        success(reserve("partial", payload(102, 1, "5")), 5, 3, 2, "PARTIALLY_RESERVED");
+        JsonNode s = stock(102);
+        assertEquals(3, s.path("onHand").asInt());
+        assertEquals(3, s.path("reserved").asInt());
+        assertEquals(0, s.path("available").asInt());
+        // A fresh request cannot resurrect or add the previously unfilled units.
+        error(reserve("new", payload(102, 1, "5")), 409);
+        assertEquals(s, stock(102));
+    }
+
+    @Test
+    void zeroStockRejectedWithoutStateChange() throws Exception {
+        JsonNode before = stock(103);
+        assertEquals(0, before.path("onHand").asInt());
+        error(reserve("zero", payload(103, 1, "5")), 409);
+        assertEquals(before, stock(103));
+    }
+
+    @Test
+    void reservationsForDifferentJobsAggregate() throws Exception {
+        success(reserve("a", payload(101, 1, "2")), 2, 2, 0, "RESERVED");
+        success(reserve("b", payload(101, 2, "3")), 3, 3, 0, "RESERVED");
+        assertEquals(5, stock(101).path("reserved").asInt());
+        assertEquals(5, stock(101).path("available").asInt());
+    }
+
+    @Test
+    void invalidQuantitiesAndUnknownReferencesDoNotChangeState() throws Exception {
+        JsonNode before = stock(101);
+        for (String q : List.of("0", "-1", "1.5", "null", "\"not-a-number\"")) {
+            error(reserve("invalid-" + q, payload(101, 1, q)), 400);
+            assertEquals(before, stock(101));
+        }
+        error(reserve("unknown-part", payload(99999, 1, "1")), 404);
+        error(reserve("unknown-job", payload(101, 99999, "1")), 404);
+        assertEquals(before, stock(101));
+    }
+
+    @Test
+    void completedAndCancelledJobsCannotReceiveReservations() throws Exception {
+        JsonNode before = stock(101);
+        for (JobStatus status : List.of(JobStatus.COMPLETED, JobStatus.CANCELLED)) {
+            store.getAllJobs().get(0).setStatus(status);
+            error(reserve("job-" + status, payload(101, 1, "1")), 409);
+            assertEquals(before, stock(101));
+        }
+    }
+
+    @Test
+    void concurrentRequestsCannotOverReserve() throws Exception {
+        success(reserve("setup", payload(101, 1, "5")), 5, 5, 0, "RESERVED");
+        int n = 12;
+        ExecutorService pool = Executors.newFixedThreadPool(n);
+        CountDownLatch ready = new CountDownLatch(n);
+        CountDownLatch start = new CountDownLatch(1);
+        List<Future<MvcResult>> futures = new ArrayList<>();
+        try {
+            for (int i = 0; i < n; i++) {
+                final int id = i;
+                futures.add(pool.submit(() -> {
+                    ready.countDown();
+                    if (!start.await(10, TimeUnit.SECONDS)) throw new AssertionError("start timed out");
+                    return reserve("concurrent-" + id, payload(101, 2, "2"));
+                }));
+            }
+            assertTrue(ready.await(10, TimeUnit.SECONDS));
+            start.countDown();
+            int allocated = 0;
+            for (Future<MvcResult> future : futures) {
+                MvcResult result = future.get(15, TimeUnit.SECONDS);
+                if (result.getResponse().getStatus() == 201) {
+                    JsonNode r = body(result);
+                    int reserved = r.path("reservedQuantity").asInt(-1);
+                    int unfilled = r.path("unfilledQuantity").asInt(-1);
+                    assertTrue(reserved > 0 && reserved <= 2);
+                    assertEquals(2, reserved + unfilled);
+                    assertEquals(unfilled == 0 ? "RESERVED" : "PARTIALLY_RESERVED", r.path("outcome").asText());
+                    allocated += reserved;
+                } else {
+                    error(result, 409);
+                }
+            }
+            assertEquals(5, allocated);
+            assertEquals(10, stock(101).path("reserved").asInt());
+            assertEquals(0, stock(101).path("available").asInt());
+
+            CountDownLatch sameKeyReady = new CountDownLatch(n);
+            CountDownLatch sameKeyStart = new CountDownLatch(1);
+            List<Future<MvcResult>> retries = new ArrayList<>();
+            for (int i = 0; i < n; i++) {
+                retries.add(pool.submit(() -> {
+                    sameKeyReady.countDown();
+                    if (!sameKeyStart.await(10, TimeUnit.SECONDS)) throw new AssertionError("start timed out");
+                    return reserve("shared-key", payload(102, 1, "2"));
+                }));
+            }
+            assertTrue(sameKeyReady.await(10, TimeUnit.SECONDS));
+            sameKeyStart.countDown();
+            JsonNode original = null;
+            for (Future<MvcResult> retry : retries) {
+                JsonNode response = success(retry.get(15, TimeUnit.SECONDS), 2, 2, 0, "RESERVED");
+                if (original == null) original = response;
+                else assertEquals(original, response);
+            }
+            assertEquals(2, stock(102).path("reserved").asInt());
+            assertEquals(1, stock(102).path("available").asInt());
+        } finally {
+            start.countDown();
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void acceptedPartialAccountsForAllRequestedUnitsWithoutBackorder() throws Exception {
+        JsonNode response = success(reserve("partial", payload(102, 1, "5")),
+                5, 3, 2, "PARTIALLY_RESERVED");
+        assertEquals(response.path("requestedQuantity").asInt(),
+                response.path("reservedQuantity").asInt() + response.path("unfilledQuantity").asInt());
+        JsonNode before = stock(102);
+        error(reserve("fresh", payload(102, 1, "5")), 409);
+        assertEquals(before, stock(102));
+    }
+
+    @Test
+    void successfulRetryReplaysOriginalResponseEvenAfterStockAndStatusChange() throws Exception {
+        String request = payload(102, 1, "5");
+        JsonNode first = success(reserve("retry", request), 5, 3, 2, "PARTIALLY_RESERVED");
+        JsonNode before = stock(102);
+        store.getAllJobs().get(0).setStatus(JobStatus.COMPLETED);
+        MvcResult replay = reserve("retry", request);
+        assertEquals(201, replay.getResponse().getStatus());
+        assertEquals(first, body(replay));
+        assertEquals(before, stock(102));
+    }
+
+    @Test
+    void successfulKeyConflictsAndRejectedKeysAreReevaluated() throws Exception {
+        success(reserve("used", payload(101, 1, "2")), 2, 2, 0, "RESERVED");
+        JsonNode before = stock(101);
+        JsonNode otherPart = stock(102);
+        for (String changed : List.of(payload(102, 1, "2"), payload(101, 2, "2"), payload(101, 1, "3"))) {
+            error(reserve("used", changed), 409);
+            assertEquals(before, stock(101));
+            assertEquals(otherPart, stock(102));
+        }
+        store.getAllJobs().get(0).setStatus(JobStatus.CANCELLED);
+        String request = payload(101, 1, "1");
+        error(reserve("rejected", request), 409);
+        assertEquals(before, stock(101));
+        store.getAllJobs().get(0).setStatus(JobStatus.SCHEDULED);
+        success(reserve("rejected", request), 1, 1, 0, "RESERVED");
+        // Validation errors also must not claim their key.
+        error(reserve("invalid-first", payload(101, 1, "0")), 400);
+        success(reserve("invalid-first", payload(101, 1, "1")), 1, 1, 0, "RESERVED");
+    }
+
+    @Test
+    void missingOrBlankIdempotencyKeyReturns400AndDoesNotMutate() throws Exception {
+        JsonNode before = stock(101);
+        for (String key : new String[]{null, "", "   "}) {
+            error(reserve(key, payload(101, 1, "1")), 400);
+            assertEquals(before, stock(101));
+        }
+    }
+
+    @Test
+    void allRejectedRequestsReturnSpecifiedApiError() throws Exception {
+        JsonNode before = stock(101);
+        error(reserve("malformed", "{"), 400);
+        error(reserve("missing-field", "{\"partId\":101,\"quantity\":1}"), 400);
+        error(reserve("negative", payload(101, 1, "-1")), 400);
+        error(reserve("no-part", payload(99999, 1, "1")), 404);
+        error(reserve("no-job", payload(101, 99999, "1")), 404);
+        error(reserve("no-stock", payload(103, 1, "1")), 409);
+        store.getAllJobs().get(0).setStatus(JobStatus.COMPLETED);
+        error(reserve("completed", payload(101, 1, "1")), 409);
+        error(http.perform(get("/api/parts/{id}/stock", 99999)).andReturn(), 404);
+        assertEquals(before, stock(101));
+    }
+}

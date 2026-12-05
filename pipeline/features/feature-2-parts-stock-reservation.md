@@ -48,6 +48,7 @@
 - `backend/src/main/java/com/serviceforge/service/PartsReservationService.java` and `controller/PartsReservationController.java` — stock and reservation API
 - `frontend/src/app/models/reservation.model.ts` and `services/parts-reservation.service.ts` — reservation types and HTTP calls
 - `frontend/src/app/parts-reservation/` and `app.component.*`, `app.module.ts` — reservation panel alongside the calendar
+- `backend/src/test/java/com/serviceforge/controller/PartsReservationAcceptanceTest.java` — backend acceptance and concurrency checks
 
 ## Requirements detail
 

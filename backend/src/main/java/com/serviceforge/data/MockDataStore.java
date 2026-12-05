@@ -32,7 +32,15 @@ public class MockDataStore {
     private final List<Job> jobs = new ArrayList<>();
     private final AtomicLong jobIdSequence = new AtomicLong(1);
     private final Map<Long, Integer> partStock = new HashMap<>();
-    private final Map<String, ReservationResponse> acceptedReservations = new HashMap<>();
+    private final Map<String, AcceptedReservation> acceptedReservations = new HashMap<>();
+
+    private record AcceptedReservation(Long partId, Long jobId, int requestedQuantity, int reservedQuantity) {
+        ReservationResponse response() {
+            int unfilled = requestedQuantity - reservedQuantity;
+            return new ReservationResponse(partId, jobId, requestedQuantity, reservedQuantity, unfilled,
+                    unfilled == 0 ? "RESERVED" : "PARTIALLY_RESERVED");
+        }
+    }
 
     @PostConstruct
     public void seed() {
@@ -91,7 +99,7 @@ public class MockDataStore {
         }
         int reserved = acceptedReservations.values().stream()
                 .filter(reservation -> reservation.partId().equals(partId))
-                .mapToInt(ReservationResponse::reservedQuantity).sum();
+                .mapToInt(AcceptedReservation::reservedQuantity).sum();
         return new StockSummary(partId, onHand, reserved, onHand - reserved);
     }
 
@@ -99,13 +107,13 @@ public class MockDataStore {
         if (key == null || key.isBlank()) {
             throw new IllegalArgumentException("Idempotency-Key is required");
         }
-        ReservationResponse previous = acceptedReservations.get(key);
+        AcceptedReservation previous = acceptedReservations.get(key);
         if (previous != null) {
             if (request != null && Objects.equals(previous.partId(), request.partId())
                     && Objects.equals(previous.jobId(), request.jobId())
                     && request.quantity() != null
                     && request.quantity().compareTo(java.math.BigDecimal.valueOf(previous.requestedQuantity())) == 0) {
-                return previous;
+                return previous.response();
             }
             throw new IllegalStateException("Idempotency-Key was already used for a different request");
         }
@@ -131,11 +139,9 @@ public class MockDataStore {
             throw new IllegalStateException("No stock available");
         }
         int reserved = Math.min(quantity, stock.available());
-        int unfilled = quantity - reserved;
-        ReservationResponse response = new ReservationResponse(
-                request.partId(), request.jobId(), quantity, reserved, unfilled,
-                unfilled == 0 ? "RESERVED" : "PARTIALLY_RESERVED");
-        acceptedReservations.put(key, response);
+        AcceptedReservation reservation = new AcceptedReservation(request.partId(), request.jobId(), quantity, reserved);
+        ReservationResponse response = reservation.response();
+        acceptedReservations.put(key, reservation);
         return response;
     }
 }
