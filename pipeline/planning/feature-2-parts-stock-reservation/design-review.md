@@ -1,7 +1,7 @@
 # Feature 2 — Design Review
 
 **Reviewer:** AI assistant.  
-**Verdict:** **Needs changes** before implementation: the ADR's proposed extensions need human approval and separate specifications; implementation remains on hold.
+**Verdict:** The human approved the baseline design and Feature 2 spec on 2026-12-05. The ADR's extensions remain deferred and require human approval and separate specifications.
 
 The earlier Feature 2 package was approved, but that approval did not authorize implementation or the later proposals. The current [Feature 2 spec](../../features/feature-2-parts-stock-reservation.md) excludes release and does not specify notes, a critic, user identity, time, or reservation status. The [ADR](./architecture-adr.md) proposes these for the assignment, not as approved changes to the spec.
 
@@ -23,4 +23,4 @@ The earlier Feature 2 package was approved, but that approval did not authorize 
 
 **ADR improvement:** The revised ADR calls for preparing the reservation and successful request result before publishing them together, so a failed operation does not leave a partial update.
 
-**Next step:** Obtain human review of the proposed design and resolve the scope conflict through appropriately separate feature specifications before building the extensions.
+**Next step:** Implement and test the approved Feature 2 baseline. Resolve the scope conflict through appropriately separate feature specifications before building any extensions.

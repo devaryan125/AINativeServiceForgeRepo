@@ -1,0 +1,25 @@
+<div class="card">
+  <h2>Parts Reservation</h2>
+  <p>Mock inventory and reservations reset when the backend restarts.</p>
+  <label for="reservation-job">Scheduled job</label>
+  <select id="reservation-job" [(ngModel)]="jobId" name="reservationJob">
+    <option [ngValue]="null">Select a job</option>
+    <option *ngFor="let job of jobs" [ngValue]="job.id">
+      #{{ job.id }} — {{ job.customerName }} ({{ job.startTime }})
+    </option>
+  </select>
+  <button type="button" (click)="loadJobs()">Refresh jobs</button>
+  <label for="reservation-part">Part ID</label>
+  <input id="reservation-part" type="number" min="1" step="1" [(ngModel)]="partId" name="reservationPart">
+  <button type="button" (click)="checkStock()">Check stock</button>
+  <p *ngIf="stock">Part {{ stock.partId }} — on hand: {{ stock.onHand }}, reserved: {{ stock.reserved }}, available: {{ stock.available }}</p>
+  <label for="reservation-quantity">Quantity</label>
+  <input id="reservation-quantity" type="number" min="1" step="1" [(ngModel)]="quantity" name="reservationQuantity">
+  <button type="button" (click)="submit()" [disabled]="busy">Reserve</button>
+  <button type="button" (click)="retry()" [disabled]="busy || !reservations.canRetry">Retry last request</button>
+  <p *ngIf="result">
+    {{ result.outcome }}: {{ result.reservedQuantity }} reserved,
+    {{ result.unfilledQuantity }} unfilled out of {{ result.requestedQuantity }} requested.
+  </p>
+  <p class="error" *ngIf="error" role="alert">{{ error }}</p>
+</div>

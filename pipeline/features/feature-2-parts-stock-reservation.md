@@ -43,6 +43,11 @@
 ## Artifacts this feature touches
 
 - `pipeline/rules/no-over-reservation.md` — standing rule for the atomic stock check-and-reserve invariant
+- `backend/src/main/java/com/serviceforge/data/MockDataStore.java` — mock stock, reservations and idempotent responses
+- `backend/src/main/java/com/serviceforge/dto/StockSummary.java`, `ReservationRequest.java`, `ReservationResponse.java` — API shapes
+- `backend/src/main/java/com/serviceforge/service/PartsReservationService.java` and `controller/PartsReservationController.java` — stock and reservation API
+- `frontend/src/app/models/reservation.model.ts` and `services/parts-reservation.service.ts` — reservation types and HTTP calls
+- `frontend/src/app/parts-reservation/` and `app.component.*`, `app.module.ts` — reservation panel alongside the calendar
 
 ## Requirements detail
 

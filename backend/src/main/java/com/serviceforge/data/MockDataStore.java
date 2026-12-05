@@ -3,6 +3,9 @@ package com.serviceforge.data;
 import com.serviceforge.model.Job;
 import com.serviceforge.model.JobStatus;
 import com.serviceforge.model.Technician;
+import com.serviceforge.dto.ReservationRequest;
+import com.serviceforge.dto.ReservationResponse;
+import com.serviceforge.dto.StockSummary;
 import jakarta.annotation.PostConstruct;
 import org.springframework.stereotype.Component;
 
@@ -11,6 +14,10 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
+import java.util.Map;
+import java.util.HashMap;
+import java.util.NoSuchElementException;
+import java.util.Objects;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 
@@ -24,9 +31,14 @@ public class MockDataStore {
     private final List<Technician> technicians = new ArrayList<>();
     private final List<Job> jobs = new ArrayList<>();
     private final AtomicLong jobIdSequence = new AtomicLong(1);
+    private final Map<Long, Integer> partStock = new HashMap<>();
+    private final Map<String, ReservationResponse> acceptedReservations = new HashMap<>();
 
     @PostConstruct
     public void seed() {
+        partStock.put(101L, 10);
+        partStock.put(102L, 3);
+        partStock.put(103L, 0);
         technicians.add(new Technician(1L, "Jordan Reyes", "North"));
         technicians.add(new Technician(2L, "Priya Nair", "South"));
         technicians.add(new Technician(3L, "Sam Okafor", "East"));
@@ -53,22 +65,77 @@ public class MockDataStore {
         return technicians.stream().filter(t -> t.getId().equals(id)).findFirst();
     }
 
-    public List<Job> getJobsForTechnician(Long technicianId) {
+    public synchronized List<Job> getJobsForTechnician(Long technicianId) {
         return jobs.stream()
                 .filter(j -> j.getTechnicianId().equals(technicianId))
                 .collect(Collectors.toList());
     }
 
-    public List<Job> getAllJobs() {
-        return Collections.unmodifiableList(jobs);
+    public synchronized List<Job> getAllJobs() {
+        return List.copyOf(jobs);
     }
 
-    public Job save(Job job) {
+    public synchronized Job save(Job job) {
         jobs.add(job);
         return job;
     }
 
     public Long nextJobId() {
         return jobIdSequence.getAndIncrement();
+    }
+
+    public synchronized StockSummary getStock(Long partId) {
+        Integer onHand = partStock.get(partId);
+        if (onHand == null) {
+            throw new NoSuchElementException("No part with id " + partId);
+        }
+        int reserved = acceptedReservations.values().stream()
+                .filter(reservation -> reservation.partId().equals(partId))
+                .mapToInt(ReservationResponse::reservedQuantity).sum();
+        return new StockSummary(partId, onHand, reserved, onHand - reserved);
+    }
+
+    public synchronized ReservationResponse reserve(String key, ReservationRequest request) {
+        if (key == null || key.isBlank()) {
+            throw new IllegalArgumentException("Idempotency-Key is required");
+        }
+        ReservationResponse previous = acceptedReservations.get(key);
+        if (previous != null) {
+            if (request != null && Objects.equals(previous.partId(), request.partId())
+                    && Objects.equals(previous.jobId(), request.jobId())
+                    && request.quantity() != null
+                    && request.quantity().compareTo(java.math.BigDecimal.valueOf(previous.requestedQuantity())) == 0) {
+                return previous;
+            }
+            throw new IllegalStateException("Idempotency-Key was already used for a different request");
+        }
+        if (request == null || request.partId() == null || request.jobId() == null || request.quantity() == null) {
+            throw new IllegalArgumentException("Part, job and quantity are required");
+        }
+        int quantity;
+        try {
+            quantity = request.quantity().intValueExact();
+        } catch (ArithmeticException exception) {
+            throw new IllegalArgumentException("Quantity must be a positive whole number", exception);
+        }
+        if (quantity <= 0) {
+            throw new IllegalArgumentException("Quantity must be a positive whole number");
+        }
+        StockSummary stock = getStock(request.partId());
+        Job job = jobs.stream().filter(item -> item.getId().equals(request.jobId())).findFirst()
+                .orElseThrow(() -> new NoSuchElementException("No job with id " + request.jobId()));
+        if (job.getStatus() != JobStatus.SCHEDULED) {
+            throw new IllegalStateException("Job is not scheduled");
+        }
+        if (stock.available() == 0) {
+            throw new IllegalStateException("No stock available");
+        }
+        int reserved = Math.min(quantity, stock.available());
+        int unfilled = quantity - reserved;
+        ReservationResponse response = new ReservationResponse(
+                request.partId(), request.jobId(), quantity, reserved, unfilled,
+                unfilled == 0 ? "RESERVED" : "PARTIALLY_RESERVED");
+        acceptedReservations.put(key, response);
+        return response;
     }
 }

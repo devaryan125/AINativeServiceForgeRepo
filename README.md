@@ -15,6 +15,8 @@ Runs on `http://localhost:8080`. Key endpoints:
 - `GET /api/technicians` — list technicians
 - `GET /api/technicians/{id}/jobs` — a technician's scheduled jobs
 - `POST /api/jobs` — book a new job (`{ "technicianId": 1, "customerName": "...", "startTime": "2026-07-10T09:00:00", "endTime": "2026-07-10T11:00:00" }`)
+- `GET /api/parts/{id}/stock` — inspect on-hand, reserved, and available stock.
+- `POST /api/reservations` — reserve stock for a scheduled job using an `Idempotency-Key` header and `{ "partId": 101, "jobId": 1, "quantity": 2 }`. A retry of the same submission must reuse its key. Seeded part IDs `101`, `102`, and `103` start with 10, 3, and 0 units respectively; inventory and accepted keys reset on restart.
 
 ### Frontend (Angular)
 ```bash
@@ -32,4 +34,5 @@ Start at **[`AGENTS.md`](AGENTS.md)**. It's the entry point for Claude Code, Git
 
 - A real, working technician-booking flow (list technicians → view their jobs → book a new one).
 - The original overlap-booking bug is fixed, with regression tests and a [standing rule](pipeline/rules/no-overlap-booking.md) to prevent recurrence.
-- Pre-baked agent, skill, and pipeline artifacts, ready to extend — nothing about the *next* feature exists yet. That starts with you.
+- A parts stock and reservation flow using in-memory inventory and idempotent reservation requests.
+- Agent, skill, and pipeline artifacts, ready to extend with future features.
