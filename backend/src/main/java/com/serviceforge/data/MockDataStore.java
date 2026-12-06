@@ -103,6 +103,13 @@ public class MockDataStore {
         return new StockSummary(partId, onHand, reserved, onHand - reserved);
     }
 
+    public synchronized List<StockSummary> getAllStock() {
+        return partStock.keySet().stream()
+                .sorted()
+                .map(this::getStock)
+                .toList();
+    }
+
     public synchronized ReservationResponse reserve(String key, ReservationRequest request) {
         if (key == null || key.isBlank()) {
             throw new IllegalArgumentException("Idempotency-Key is required");

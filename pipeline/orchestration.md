@@ -44,7 +44,7 @@ The [local memory pipeline](../memory_pipeline/memory-audit-report.md) demonstra
 
 ## Human checkpoints
 
-A human should look at the output of step 1 (the spec, including its acceptance criteria, edge cases, dependencies, and metrics) before step 2 starts — specs are cheap to correct, code is not. Everything else can run unattended unless something trips the safe-recovery condition above.
+A human reviews and approves the output of step 1 (the spec, including its acceptance criteria, edge cases, dependencies, and metrics) before step 2 starts. After development and testing, a human reviews the implementation and test results before delivery or a completion claim. Between these checkpoints, work can proceed unless something trips the safe-recovery condition above.
 
 ## Running this in each tool
 

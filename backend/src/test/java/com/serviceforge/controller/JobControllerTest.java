@@ -47,6 +47,26 @@ class JobControllerTest {
     }
 
     @Test
+    void returnsConflictResponseWhenTravelTimeIsInsufficient() throws Exception {
+        doThrow(new IllegalStateException("Technician Jordan Reyes requires at least 45 minutes between jobs for travel"))
+                .when(availabilityService)
+                .bookJob(eq(1L), eq("Travel Customer"), any(), any());
+
+        mockMvc.perform(post("/api/jobs")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "technicianId": 1,
+                                  "customerName": "Travel Customer",
+                                  "startTime": "2026-11-12T11:30:00",
+                                  "endTime": "2026-11-12T12:30:00"
+                                }
+                                """))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("45 minutes")));
+    }
+
+    @Test
     void returnsBadRequestWhenEndTimeIsNotAfterStartTime() throws Exception {
         mockMvc.perform(post("/api/jobs")
                         .contentType(MediaType.APPLICATION_JSON)

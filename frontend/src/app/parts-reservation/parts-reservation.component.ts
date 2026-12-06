@@ -6,37 +6,58 @@ import { PartsReservationService } from '../services/parts-reservation.service';
 
 @Component({
   selector: 'app-parts-reservation',
-  templateUrl: './parts-reservation.component.html'
+  templateUrl: './parts-reservation.component.html',
+  styleUrls: ['./parts-reservation.component.css']
 })
 export class PartsReservationComponent implements OnInit {
   jobs: Job[] = [];
   jobId: number | null = null;
   partId: number | null = null;
   quantity: number | null = null;
-  stock: StockSummary | null = null;
+  parts: StockSummary[] = [];
   result: ReservationResponse | null = null;
   error = '';
+  partsError = '';
+  loadingParts = false;
   busy = false;
+  private partsRequest = 0;
 
   constructor(public reservations: PartsReservationService) {}
 
   ngOnInit(): void {
     this.loadJobs();
+    this.loadParts();
+  }
+
+  loadParts(): void {
+    const request = ++this.partsRequest;
+    this.partsError = '';
+    this.loadingParts = true;
+    this.reservations.allStock().subscribe({
+      next: parts => {
+        if (request === this.partsRequest) {
+          this.parts = parts;
+          this.loadingParts = false;
+        }
+      },
+      error: error => {
+        if (request === this.partsRequest) {
+          this.parts = [];
+          this.partsError = this.reservations.errorMessage(error);
+          this.loadingParts = false;
+        }
+      }
+    });
+  }
+
+  selectPart(partId: number): void {
+    this.partId = partId;
   }
 
   loadJobs(): void {
     this.error = '';
     this.reservations.scheduledJobs().subscribe({
       next: jobs => this.jobs = jobs,
-      error: error => this.error = this.reservations.errorMessage(error)
-    });
-  }
-
-  checkStock(): void {
-    this.error = '';
-    this.stock = null;
-    this.reservations.stock(this.partId).subscribe({
-      next: stock => this.stock = stock,
       error: error => this.error = this.reservations.errorMessage(error)
     });
   }
@@ -56,8 +77,8 @@ export class PartsReservationComponent implements OnInit {
     request.subscribe({
       next: result => {
         this.result = result;
-        this.stock = null;
         this.busy = false;
+        this.loadParts();
       },
       error: error => {
         this.error = this.reservations.errorMessage(error);

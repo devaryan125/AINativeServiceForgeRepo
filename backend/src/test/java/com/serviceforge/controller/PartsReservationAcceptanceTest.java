@@ -3,17 +3,23 @@ package com.serviceforge.controller;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.serviceforge.data.MockDataStore;
+import com.serviceforge.dto.ReservationRequest;
 import com.serviceforge.model.JobStatus;
 import com.serviceforge.service.PartsReservationService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+
+import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -73,6 +79,25 @@ class PartsReservationAcceptanceTest {
         assertEquals(unfilled, response.path("unfilledQuantity").asInt(-1));
         assertEquals(outcome, response.path("outcome").asText());
         return response;
+    }
+
+    @Test
+    void partsListReportsCurrentStockForEachPart() throws Exception {
+        MvcResult initial = http.perform(get("/api/parts")).andReturn();
+        assertEquals(200, initial.getResponse().getStatus());
+        JsonNode parts = body(initial);
+        assertEquals(3, parts.size());
+        assertEquals(stock(101), parts.get(0));
+        assertEquals(stock(102), parts.get(1));
+        assertEquals(stock(103), parts.get(2));
+        assertEquals(0, parts.get(2).path("available").asInt());
+
+        success(reserve("list-update", payload(101, 1, "4")), 4, 4, 0, "RESERVED");
+        MvcResult updated = http.perform(get("/api/parts")).andReturn();
+        assertEquals(200, updated.getResponse().getStatus());
+        assertEquals(stock(101), body(updated).get(0));
+        assertEquals(4, body(updated).get(0).path("reserved").asInt());
+        assertEquals(6, body(updated).get(0).path("available").asInt());
     }
 
     @Test
@@ -137,6 +162,72 @@ class PartsReservationAcceptanceTest {
             error(reserve("job-" + status, payload(101, 1, "1")), 409);
             assertEquals(before, stock(101));
         }
+    }
+
+    @Test
+    void twoRequestsForTheLastUnitHaveExactlyOneWinner() throws Exception {
+        success(reserve("setup-last-unit", payload(101, 1, "9")), 9, 9, 0, "RESERVED");
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        List<Future<MvcResult>> results = new ArrayList<>();
+        try {
+            for (int i = 0; i < 2; i++) {
+                final int requestNumber = i;
+                results.add(pool.submit(() -> {
+                    ready.countDown();
+                    if (!start.await(5, TimeUnit.SECONDS)) throw new AssertionError("start timed out");
+                    return reserve("last-unit-" + requestNumber, payload(101, requestNumber + 1, "1"));
+                }));
+            }
+            assertTrue(ready.await(5, TimeUnit.SECONDS));
+            start.countDown();
+            int successes = 0;
+            int conflicts = 0;
+            for (Future<MvcResult> result : results) {
+                MvcResult response = result.get(10, TimeUnit.SECONDS);
+                if (response.getResponse().getStatus() == 201) {
+                    success(response, 1, 1, 0, "RESERVED");
+                    successes++;
+                } else {
+                    error(response, 409);
+                    conflicts++;
+                }
+            }
+            assertEquals(1, successes);
+            assertEquals(1, conflicts);
+            assertEquals(10, stock(101).path("reserved").asInt());
+            assertEquals(0, stock(101).path("available").asInt());
+        } finally {
+            start.countDown();
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void failedPublicationDoesNotReserveStockOrClaimTheKey() throws Exception {
+        Map<String, Object> reservations = new HashMap<>() {
+            private boolean failNextWrite = true;
+
+            @Override
+            public Object put(String key, Object value) {
+                if (failNextWrite) {
+                    failNextWrite = false;
+                    throw new UnsupportedOperationException("Simulated publication failure");
+                }
+                return super.put(key, value);
+            }
+        };
+        ReflectionTestUtils.setField(store, "acceptedReservations", reservations);
+        JsonNode before = stock(101);
+        ReservationRequest request = new ReservationRequest(101L, 1L, BigDecimal.ONE);
+
+        assertThrows(UnsupportedOperationException.class, () -> store.reserve("failed-write", request));
+        assertEquals(before, stock(101));
+        assertTrue(reservations.isEmpty());
+
+        success(reserve("failed-write", payload(101, 1, "1")), 1, 1, 0, "RESERVED");
+        assertEquals(1, stock(101).path("reserved").asInt());
     }
 
     @Test

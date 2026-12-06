@@ -6,6 +6,8 @@ import com.serviceforge.dto.ReservationResponse;
 import com.serviceforge.dto.StockSummary;
 import org.springframework.stereotype.Service;
 
+import java.util.List;
+
 @Service
 public class PartsReservationService {
     private final MockDataStore dataStore;
@@ -16,6 +18,10 @@ public class PartsReservationService {
 
     public StockSummary getStock(Long partId) {
         return dataStore.getStock(partId);
+    }
+
+    public List<StockSummary> getAllStock() {
+        return dataStore.getAllStock();
     }
 
     public ReservationResponse reserve(String key, ReservationRequest request) {

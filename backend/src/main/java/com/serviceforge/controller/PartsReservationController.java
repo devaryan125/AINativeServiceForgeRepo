@@ -2,6 +2,7 @@ package com.serviceforge.controller;
 
 import com.serviceforge.dto.ApiError;
 import com.serviceforge.dto.ReservationRequest;
+import com.serviceforge.dto.StockSummary;
 import com.serviceforge.service.PartsReservationService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -16,6 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import java.util.NoSuchElementException;
+import java.util.List;
 
 @RestController
 public class PartsReservationController {
@@ -23,6 +25,11 @@ public class PartsReservationController {
 
     public PartsReservationController(PartsReservationService reservationService) {
         this.reservationService = reservationService;
+    }
+
+    @GetMapping("/api/parts")
+    public ResponseEntity<List<StockSummary>> getAllStock() {
+        return ResponseEntity.ok(reservationService.getAllStock());
     }
 
     @GetMapping("/api/parts/{partId}/stock")

@@ -15,13 +15,14 @@
 - Require an `Idempotency-Key` header: replay a previously accepted response for the same key and payload, and reject reuse of that key with a different payload. Do not cache validation or availability rejections for keys without a prior accepted request.
 - Keep inventory, reservations, and successful idempotency records in the in-memory mock store.
 - Add a Parts Reservation panel alongside the Technician Calendar; allow users to select an existing scheduled job using the existing API, enter a part ID and quantity, inspect stock, submit a reservation, and view the result.
+- Show known part IDs, stock quantities and availability status in the reservation panel, with a way to refresh the list.
 - Accepted reservations and their idempotency records remain active for the lifetime of the mock data; they are not automatically released or expired.
 
 ## Out of scope
 
 - Backorder tracking or fulfillment; purchasing, replenishment, receiving, and stock adjustments.
 - Low-stock alerts and external inventory integrations.
-- Reservation release, consumption, transfer, or automatic cancellation when a job changes or is removed.
+- Manual or automatic reservation release, expiry, consumption, transfer, or automatic cancellation when a job changes or is removed. A reservation critic is also outside this feature.
 - Persisting idempotency records across application restarts.
 
 ## Definition of Done
@@ -38,6 +39,7 @@
 - Reusing a successful request's key with a different payload returns `409` and does not change state; rejected attempts without a prior successful key are not cached and are re-evaluated if retried.
 - Missing or blank idempotency keys return `400` with `ApiError` and no state change.
 - The Angular panel loads scheduled jobs from the existing API, lets the user inspect a part's stock and request a quantity, and displays full, partial, unavailable, and validation/error results.
+- The Angular panel lists known parts and their current on-hand, reserved, available and availability status, and refreshes the list on request and after an accepted reservation.
 - All rejected requests return the specified `ApiError` response.
 
 ## Artifacts this feature touches
@@ -86,9 +88,10 @@
 13. A reservation request shall include a non-blank `Idempotency-Key` HTTP header. A missing or blank header returns `400` with an `ApiError` and no state change.
 14. The system shall atomically associate each accepted idempotency key with its request payload and original `201` response. A repeated key with the same part, job, and quantity shall replay that response without re-checking current job status or stock and without creating another reservation. A repeated key with a different payload shall return `409` with an `ApiError` and leave state unchanged.
 15. Rejected attempts for a key with no prior successful reservation shall not be stored. A retry is evaluated again against current validation and stock state. A key already associated with a successful reservation continues to reject a different payload with `409`.
-16. The Angular Parts Reservation panel shall load scheduled jobs using the existing technician/job APIs, accept a part ID and positive whole-unit quantity, show the selected part's stock summary, and submit the reservation through an Angular service. It shall display full and partial reservation results and show unavailable or validation errors without representing a rejected request as successful.
+16. The Angular Parts Reservation panel shall load scheduled jobs using the existing technician/job APIs, accept a part ID and positive whole-unit quantity, show stock in the parts overview, and submit the reservation through an Angular service. It shall display full and partial reservation results and show unavailable or validation errors without representing a rejected request as successful.
 17. The UI shall generate a distinct idempotency key for each new logical reservation submission and reuse that key when retrying that submission. Starting a new submission generates a new key.
 18. Successful idempotency records shall remain available for the lifetime of in-memory mock data and reset when the application restarts.
+19. The reservation panel shall list known part IDs with current on-hand, reserved and available quantities, distinguish available parts from out-of-stock parts, and refresh the list on request and after an accepted reservation.
 
 ### Use cases
 
@@ -116,10 +119,11 @@
 14. **Idempotency-key payload conflict:** Given key `K` was accepted for one payload, when `K` is submitted with a different part, job, or quantity, the request returns `409` with `ApiError` and reservation state is unchanged.
 15. **Rejected request is not cached:** Given a request with key `K` has no prior successful reservation and is rejected for a validation or availability condition, when the same key and payload are submitted again, the request is evaluated against current state; if the rejection condition no longer applies, it may succeed.
 16. **Missing idempotency key:** Given a valid reservation payload without a non-blank `Idempotency-Key`, the request returns `400` with `ApiError` and does not change state.
-17. **Reservation panel:** Given scheduled jobs and known parts are available, when the user selects a scheduled job, enters a part ID and quantity, and checks stock, the panel shows on-hand, reserved, and available values; submitting a valid request displays its full or partial outcome.
+17. **Reservation panel:** Given scheduled jobs and known parts are available, the panel shows on-hand, reserved, and available values in the parts overview. When the user selects a scheduled job and part, enters a quantity, and submits a valid request, the panel displays its full or partial outcome.
 18. **Panel errors and retry:** Given the panel submits a no-stock or invalid request, it displays the error without a success confirmation. A retry of the same logical submission reuses its key; a new logical submission uses a new key.
 19. **Idempotency lifetime:** Given the application is running, accepted keys remain available to replay their responses; after restart, mock inventory and idempotency records are both reset.
 20. **Replay precedes current-state validation:** Given a request succeeded, when its same key and payload are retried after stock is exhausted or the job status changes, the system replays the original `201` response and does not create another reservation.
+21. **Part stock overview:** Given known parts, the panel lists each part's ID, stock quantities and availability status. Refreshing the list or accepting a reservation displays current stock; a failed refresh reports an error instead of presenting stale stock as current.
 
 ### Edge cases
 
@@ -138,7 +142,7 @@
 - **Rejected request with no prior successful reservation retried with the same key:** Re-evaluate the request; rejected outcomes are not cached.
 - **Absent or blank idempotency key:** Return `400` with `ApiError`; preserve all state.
 - **Application restart:** Clear in-memory reservations and successful idempotency records together.
-- **New reservation from the Angular panel:** Generate a new key; use existing APIs to load scheduled jobs and the stock-check API to show availability.
+- **New reservation from the Angular panel:** Generate a new key; use existing APIs to load scheduled jobs and the parts overview to show availability.
 
 ### Metrics and verification targets
 

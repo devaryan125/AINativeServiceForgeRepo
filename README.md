@@ -2,7 +2,7 @@
 
 A Field Service Management platform boilerplate: work orders, technician scheduling, parts inventory, a customer portal, SLA tracking, and mobile dispatch — deliberately bigger and messier than a toy app, with features built one after another over time.
 
-**This boilerplate ships with Feature 1 — Technician Availability Calendar — already built**, as the worked reference for the agentic-engineering program built on top of it. Everything else (the parts-reservation feature, memory, tools, guardrails, testing, review, packaging) is built by the program on top of this starting point.
+**Feature 1 — Technician Availability Calendar** is the worked reference for the agentic-engineering program. Feature 2 — Parts Stock and Reservation — is candidate-built and awaiting completion review; the memory pipeline is a separate local demonstration.
 
 ## Quick start
 
@@ -13,10 +13,12 @@ mvn spring-boot:run
 ```
 Runs on `http://localhost:8080`. Key endpoints:
 - `GET /api/technicians` — list technicians
-- `GET /api/technicians/{id}/jobs` — a technician's scheduled jobs
+- `GET /api/technicians/{id}/jobs` — a technician's jobs, regardless of status
 - `POST /api/jobs` — book a new job (`{ "technicianId": 1, "customerName": "...", "startTime": "2026-07-10T09:00:00", "endTime": "2026-07-10T11:00:00" }`)
-- `GET /api/parts/{id}/stock` — inspect on-hand, reserved, and available stock.
+- `GET /api/parts` — list part IDs with their current stock; `GET /api/parts/{id}/stock` inspects one part.
 - `POST /api/reservations` — reserve stock for a scheduled job using an `Idempotency-Key` header and `{ "partId": 101, "jobId": 1, "quantity": 2 }`. A retry of the same submission must reuse its key. Seeded part IDs `101`, `102`, and `103` start with 10, 3, and 0 units respectively; inventory and accepted keys reset on restart.
+
+Positive but insufficient stock is partially reserved and the unfilled quantity is reported, not backordered. Manual release and expiry are not implemented: accepted reservations remain active even if a job's status changes, until the backend restarts and resets all mock data.
 
 ### Frontend (Angular)
 ```bash

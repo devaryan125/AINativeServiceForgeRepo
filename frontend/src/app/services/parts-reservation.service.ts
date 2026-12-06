@@ -22,11 +22,8 @@ export class PartsReservationService {
     );
   }
 
-  stock(partId: number | null): Observable<StockSummary> {
-    if (!Number.isSafeInteger(partId) || partId === null || partId <= 0) {
-      return throwError(() => new Error('Enter a valid part ID.'));
-    }
-    return this.http.get<StockSummary>(`${this.baseUrl}/parts/${partId}/stock`);
+  allStock(): Observable<StockSummary[]> {
+    return this.http.get<StockSummary[]>(`${this.baseUrl}/parts`);
   }
 
   reserve(partId: number | null, jobId: number | null, quantity: number | null): Observable<ReservationResponse> {

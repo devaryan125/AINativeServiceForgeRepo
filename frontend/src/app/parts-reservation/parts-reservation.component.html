@@ -1,6 +1,28 @@
 <div class="card">
   <h2>Parts Reservation</h2>
   <p>Mock inventory and reservations reset when the backend restarts.</p>
+  <h3>Parts stock</h3>
+  <button type="button" (click)="loadParts()" [disabled]="loadingParts">Refresh parts</button>
+  <p *ngIf="loadingParts">Loading parts...</p>
+  <p class="error" *ngIf="partsError" role="alert">Could not load parts: {{ partsError }}</p>
+  <p *ngIf="!loadingParts && !partsError && parts.length === 0">No parts available.</p>
+  <div class="stock-table" *ngIf="parts.length > 0">
+    <table>
+      <thead>
+        <tr><th>Part ID</th><th>On hand</th><th>Reserved</th><th>Available</th><th>Status</th><th></th></tr>
+      </thead>
+      <tbody>
+        <tr *ngFor="let part of parts">
+          <td>{{ part.partId }}</td>
+          <td>{{ part.onHand }}</td>
+          <td>{{ part.reserved }}</td>
+          <td>{{ part.available }}</td>
+          <td>{{ part.available > 0 ? 'Available' : 'Out of stock' }}</td>
+          <td><button type="button" (click)="selectPart(part.partId)">Use part {{ part.partId }}</button></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
   <label for="reservation-job">Scheduled job</label>
   <select id="reservation-job" [(ngModel)]="jobId" name="reservationJob">
     <option [ngValue]="null">Select a job</option>
@@ -11,8 +33,6 @@
   <button type="button" (click)="loadJobs()">Refresh jobs</button>
   <label for="reservation-part">Part ID</label>
   <input id="reservation-part" type="number" min="1" step="1" [(ngModel)]="partId" name="reservationPart">
-  <button type="button" (click)="checkStock()">Check stock</button>
-  <p *ngIf="stock">Part {{ stock.partId }} — on hand: {{ stock.onHand }}, reserved: {{ stock.reserved }}, available: {{ stock.available }}</p>
   <label for="reservation-quantity">Quantity</label>
   <input id="reservation-quantity" type="number" min="1" step="1" [(ngModel)]="quantity" name="reservationQuantity">
   <button type="button" (click)="submit()" [disabled]="busy">Reserve</button>

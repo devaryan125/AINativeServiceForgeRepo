@@ -6,6 +6,7 @@ import com.serviceforge.model.JobStatus;
 import com.serviceforge.model.Technician;
 import org.springframework.stereotype.Service;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -47,7 +48,7 @@ public class TechnicianAvailabilityService {
     }
 
     /**
-     * Books a new job for a technician, rejecting overlapping job intervals for that technician.
+     * Books a new job, rejecting overlaps and insufficient travel time for that technician.
      */
     public synchronized Job bookJob(
             Long technicianId, String customerName, LocalDateTime startTime, LocalDateTime endTime) {
@@ -68,6 +69,19 @@ public class TechnicianAvailabilityService {
             throw new IllegalStateException(
                     "Technician " + technician.getName() + " already has a job overlapping "
                             + startTime + " to " + endTime);
+        }
+
+        boolean hasInsufficientTravelTime = existingJobs.stream()
+                .anyMatch(existing -> {
+                    Duration gap = !startTime.isBefore(existing.getEndTime())
+                            ? Duration.between(existing.getEndTime(), startTime)
+                            : Duration.between(endTime, existing.getStartTime());
+                    return gap.compareTo(Duration.ofMinutes(TRAVEL_BUFFER_MINUTES)) < 0;
+                });
+        if (hasInsufficientTravelTime) {
+            throw new IllegalStateException(
+                    "Technician " + technician.getName() + " requires at least "
+                            + TRAVEL_BUFFER_MINUTES + " minutes between jobs for travel");
         }
 
         Job job = new Job(dataStore.nextJobId(), technicianId, customerName, startTime, endTime, JobStatus.SCHEDULED);
