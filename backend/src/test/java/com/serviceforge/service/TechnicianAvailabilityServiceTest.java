@@ -2,6 +2,7 @@ package com.serviceforge.service;
 
 import com.serviceforge.data.MockDataStore;
 import com.serviceforge.model.Job;
+import com.serviceforge.model.JobStatus;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -134,6 +135,38 @@ class TechnicianAvailabilityServiceTest {
         Job job = service.bookJob(3L, "Different Technician Customer", start, start.plusHours(1));
 
         assertEquals(3L, job.getTechnicianId());
+    }
+
+    @Test
+    void dispatchAvailabilityUsesBookingBoundariesAndExcludesOnlyTheTargetJob() {
+        LocalDateTime start = LocalDateTime.now().plusDays(1).withHour(14).withMinute(0).withSecond(0).withNano(0);
+        LocalDateTime end = start.plusHours(1);
+        dataStore.save(new Job(20L, 1L, "Target", start, end, JobStatus.SCHEDULED));
+        dataStore.save(new Job(21L, 1L, "Before too close", start.minusHours(1),
+                start.minusMinutes(44), JobStatus.SCHEDULED));
+        dataStore.save(new Job(22L, 1L, "Before boundary", start.minusHours(2),
+                start.minusMinutes(45), JobStatus.SCHEDULED));
+        dataStore.save(new Job(23L, 1L, "After too close", end.plusMinutes(44),
+                end.plusHours(1), JobStatus.COMPLETED));
+        dataStore.save(new Job(24L, 1L, "After boundary", end.plusMinutes(45),
+                end.plusHours(2), JobStatus.SCHEDULED));
+        dataStore.save(new Job(25L, 1L, "Overlap", start.plusMinutes(30),
+                end.plusMinutes(30), JobStatus.SCHEDULED));
+        dataStore.save(new Job(26L, 2L, "Other technician", start,
+                end, JobStatus.SCHEDULED));
+
+        assertEquals(List.of(21L, 23L, 25L),
+                service.getDispatchAvailability(20L, 1L).conflictingJobIds());
+        assertEquals(List.of(26L), service.getDispatchAvailability(20L, 2L).conflictingJobIds());
+        assertEquals(8, dataStore.getJobsForTechnician(1L).size());
+    }
+
+    @Test
+    void dispatchAvailabilityRejectsUnknownAndUnscheduledJobs() {
+        assertThrows(java.util.NoSuchElementException.class, () -> service.getDispatchAvailability(999L, 1L));
+        assertThrows(java.util.NoSuchElementException.class, () -> service.getDispatchAvailability(1L, 999L));
+        dataStore.getAllJobs().get(0).setStatus(JobStatus.CANCELLED);
+        assertThrows(IllegalStateException.class, () -> service.getDispatchAvailability(1L, 1L));
     }
 
     @Test
