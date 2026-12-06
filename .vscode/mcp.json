@@ -1,0 +1,12 @@
+{
+  "servers": {
+    "serviceforge-dispatch": {
+      "type": "stdio",
+      "command": "${workspaceFolder}\\mcp_server\\.venv\\Scripts\\python.exe",
+      "args": ["${workspaceFolder}\\mcp_server\\server.py"],
+      "env": {
+        "SERVICEFORGE_BASE_URL": "http://localhost:8080"
+      }
+    }
+  }
+}

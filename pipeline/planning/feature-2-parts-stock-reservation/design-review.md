@@ -5,12 +5,14 @@
 
 The earlier package approval did not itself authorize implementation; the human subsequently approved the baseline for implementation. The current [Feature 2 spec](../../features/feature-2-parts-stock-reservation.md) excludes release and does not specify notes, a critic, user identity, time, or reservation status. The [ADR](./architecture-adr.md) proposes these for the assignment, not as approved changes to the spec.
 
+The user later selected full-only reservations, superseding the original partial-fulfillment design. The revised implementation awaits completion review.
+
 ## Challenge cases
 
 | Case | Expected behavior |
 |---|---|
-| Two valid requests compete for one remaining unit | Check availability and save under one protection; one succeeds and stock never becomes negative. With more than one unit, a request may be partially filled. |
-| No stock is available | Show unavailable; save no reservation or request result. |
+| Two valid requests compete for one remaining unit | Check availability and save under one protection; one succeeds and stock never becomes negative. Every accepted request is fulfilled in full. |
+| Available stock is below the request | Show the error; save no reservation or request result. |
 | The same accepted request is submitted twice | The same key and payload replay the original success without another reservation. A different payload with an accepted key is rejected; rejected attempts are not cached. |
 | A reservation is released twice | **Proposed extension:** change active to released under the same protection; a repeat does not restore stock again. |
 | Notes ask to bypass rules, or the critic rejects or is unavailable | **Proposed extension:** notes are context only. A trusted local critic checks a new reservation before finalization; rejection or unavailability leaves reservation and stock state unchanged. A replay of an already accepted request returns its original result, rather than making a new reservation. |

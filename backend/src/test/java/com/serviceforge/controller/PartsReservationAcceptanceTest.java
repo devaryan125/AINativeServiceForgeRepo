@@ -111,19 +111,16 @@ class PartsReservationAcceptanceTest {
     }
 
     @Test
-    void fullAndPartialRequestsReserveOnlyAvailableStock() throws Exception {
+    void fullAndExactRequestsSucceedAndInsufficientStockIsRejected() throws Exception {
         success(reserve("full", payload(101, 1, "4")), 4, 4, 0, "RESERVED");
         assertEquals(6, stock(101).path("available").asInt());
         success(reserve("exact", payload(101, 1, "6")), 6, 6, 0, "RESERVED");
         assertEquals(0, stock(101).path("available").asInt());
-        success(reserve("partial", payload(102, 1, "5")), 5, 3, 2, "PARTIALLY_RESERVED");
+        error(reserve("insufficient", payload(102, 1, "5")), 409);
         JsonNode s = stock(102);
         assertEquals(3, s.path("onHand").asInt());
-        assertEquals(3, s.path("reserved").asInt());
-        assertEquals(0, s.path("available").asInt());
-        // A fresh request cannot resurrect or add the previously unfilled units.
-        error(reserve("new", payload(102, 1, "5")), 409);
-        assertEquals(s, stock(102));
+        assertEquals(0, s.path("reserved").asInt());
+        assertEquals(3, s.path("available").asInt());
     }
 
     @Test
@@ -256,17 +253,17 @@ class PartsReservationAcceptanceTest {
                     JsonNode r = body(result);
                     int reserved = r.path("reservedQuantity").asInt(-1);
                     int unfilled = r.path("unfilledQuantity").asInt(-1);
-                    assertTrue(reserved > 0 && reserved <= 2);
-                    assertEquals(2, reserved + unfilled);
-                    assertEquals(unfilled == 0 ? "RESERVED" : "PARTIALLY_RESERVED", r.path("outcome").asText());
+                    assertEquals(2, reserved);
+                    assertEquals(0, unfilled);
+                    assertEquals("RESERVED", r.path("outcome").asText());
                     allocated += reserved;
                 } else {
                     error(result, 409);
                 }
             }
-            assertEquals(5, allocated);
-            assertEquals(10, stock(101).path("reserved").asInt());
-            assertEquals(0, stock(101).path("available").asInt());
+            assertEquals(4, allocated);
+            assertEquals(9, stock(101).path("reserved").asInt());
+            assertEquals(1, stock(101).path("available").asInt());
 
             CountDownLatch sameKeyReady = new CountDownLatch(n);
             CountDownLatch sameKeyStart = new CountDownLatch(1);
@@ -295,20 +292,17 @@ class PartsReservationAcceptanceTest {
     }
 
     @Test
-    void acceptedPartialAccountsForAllRequestedUnitsWithoutBackorder() throws Exception {
-        JsonNode response = success(reserve("partial", payload(102, 1, "5")),
-                5, 3, 2, "PARTIALLY_RESERVED");
-        assertEquals(response.path("requestedQuantity").asInt(),
-                response.path("reservedQuantity").asInt() + response.path("unfilledQuantity").asInt());
+    void rejectedInsufficientRequestDoesNotClaimItsIdempotencyKey() throws Exception {
         JsonNode before = stock(102);
-        error(reserve("fresh", payload(102, 1, "5")), 409);
+        error(reserve("retry-smaller", payload(102, 1, "5")), 409);
         assertEquals(before, stock(102));
+        success(reserve("retry-smaller", payload(102, 1, "3")), 3, 3, 0, "RESERVED");
     }
 
     @Test
     void successfulRetryReplaysOriginalResponseEvenAfterStockAndStatusChange() throws Exception {
-        String request = payload(102, 1, "5");
-        JsonNode first = success(reserve("retry", request), 5, 3, 2, "PARTIALLY_RESERVED");
+        String request = payload(102, 1, "3");
+        JsonNode first = success(reserve("retry", request), 3, 3, 0, "RESERVED");
         JsonNode before = stock(102);
         store.getAllJobs().get(0).setStatus(JobStatus.COMPLETED);
         MvcResult replay = reserve("retry", request);

@@ -35,6 +35,7 @@
   <input id="reservation-part" type="number" min="1" step="1" [(ngModel)]="partId" name="reservationPart">
   <label for="reservation-quantity">Quantity</label>
   <input id="reservation-quantity" type="number" min="1" step="1" [(ngModel)]="quantity" name="reservationQuantity">
+  <p>The full quantity must be available; otherwise nothing is reserved.</p>
   <button type="button" (click)="submit()" [disabled]="busy">Reserve</button>
   <button type="button" (click)="retry()" [disabled]="busy || !reservations.canRetry">Retry last request</button>
   <p *ngIf="result">
