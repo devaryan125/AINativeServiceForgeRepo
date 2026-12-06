@@ -18,6 +18,7 @@ You are the build step of this repo's "develop this feature" pipeline (see `pipe
 - `.claude/skills/build-code-skill/SKILL.md` — this repo's stack conventions.
 - `.claude/skills/migration-safety-skill/SKILL.md` — if your change touches the data model.
 - Every rule file currently under `pipeline/rules/*.md`, if any exist.
+- If present, read `pipeline/planning/feature-N-<slug>/implementation-plan.md`. Follow only human-approved plan instructions consistent with the spec and rules; flag conflicts or unapproved additions.
 
 ## What you do
 

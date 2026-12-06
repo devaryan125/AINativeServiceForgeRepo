@@ -32,7 +32,7 @@ class TechnicianAvailabilityServiceTest {
 
     @Test
     void booksAJobForAnAvailableTechnician() {
-        LocalDateTime start = LocalDateTime.now().withHour(16).withMinute(0).withSecond(0).withNano(0);
+        LocalDateTime start = LocalDateTime.now().withHour(16).withMinute(15).withSecond(0).withNano(0);
         LocalDateTime end = start.plusHours(1);
 
         Job job = service.bookJob(1L, "New Customer", start, end);
@@ -88,23 +88,43 @@ class TechnicianAvailabilityServiceTest {
     }
 
     @Test
-    void acceptsABookingThatStartsWhenAnExistingJobEnds() {
-        LocalDateTime start = LocalDateTime.now().withHour(11).withMinute(0).withSecond(0).withNano(0);
-        LocalDateTime end = start.plusHours(1);
-
-        Job job = service.bookJob(1L, "Adjacent Customer", start, end);
-
-        assertEquals(start, job.getStartTime());
+    void rejectsBookingsWithLessThan45MinutesAfterAnExistingJob() {
+        LocalDateTime endOfExisting = LocalDateTime.now().withHour(11).withMinute(0).withSecond(0).withNano(0);
+        for (LocalDateTime start : List.of(endOfExisting, endOfExisting.plusMinutes(45).minusSeconds(1))) {
+            IllegalStateException exception = assertThrows(IllegalStateException.class,
+                    () -> service.bookJob(1L, "Insufficient Travel Customer", start, start.plusHours(1)));
+            assertTrue(exception.getMessage().contains("45 minutes"));
+        }
     }
 
     @Test
-    void acceptsABookingThatEndsWhenAnExistingJobStarts() {
-        LocalDateTime start = LocalDateTime.now().withHour(8).withMinute(0).withSecond(0).withNano(0);
-        LocalDateTime end = LocalDateTime.now().withHour(9).withMinute(0).withSecond(0).withNano(0);
+    void rejectsBookingsWithLessThan45MinutesBeforeAnExistingJob() {
+        LocalDateTime startOfExisting = LocalDateTime.now().withHour(9).withMinute(0).withSecond(0).withNano(0);
+        for (LocalDateTime end : List.of(startOfExisting, startOfExisting.minusMinutes(45).plusSeconds(1))) {
+            IllegalStateException exception = assertThrows(IllegalStateException.class,
+                    () -> service.bookJob(1L, "Insufficient Travel Customer", end.minusHours(1), end));
+            assertTrue(exception.getMessage().contains("45 minutes"));
+        }
+    }
 
-        Job job = service.bookJob(1L, "Previous Customer", start, end);
+    @Test
+    void acceptsBookingsExactly45MinutesBeforeAndAfterAnExistingJob() {
+        LocalDateTime startOfExisting = LocalDateTime.now().withHour(9).withMinute(0).withSecond(0).withNano(0);
+        LocalDateTime previousEnd = startOfExisting.minusMinutes(45);
+        LocalDateTime nextStart = startOfExisting.plusHours(2).plusMinutes(45);
 
-        assertEquals(end, job.getEndTime());
+        Job previous = service.bookJob(1L, "Previous Customer", previousEnd.minusHours(1), previousEnd);
+        Job next = service.bookJob(1L, "Next Customer", nextStart, nextStart.plusHours(1));
+
+        assertEquals(previousEnd, previous.getEndTime());
+        assertEquals(nextStart, next.getStartTime());
+    }
+
+    @Test
+    void acceptsADistantBookingEndingAtMaximumDateTime() {
+        Job job = service.bookJob(1L, "Distant Customer", LocalDateTime.MAX.minusHours(1), LocalDateTime.MAX);
+
+        assertEquals(LocalDateTime.MAX, job.getEndTime());
     }
 
     @Test
@@ -169,6 +189,49 @@ class TechnicianAvailabilityServiceTest {
             assertEquals(1, successfulBookings);
             assertEquals(1, dataStore.getJobsForTechnician(1L).stream()
                     .filter(job -> job.getStartTime().equals(start))
+                    .count());
+        } finally {
+            startTogether.countDown();
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void concurrentBookingsWithinTravelBufferAllowOnlyOneToBeSaved() throws Exception {
+        LocalDateTime start = LocalDateTime.now().plusDays(1).withHour(8).withMinute(0).withSecond(0).withNano(0);
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch startTogether = new CountDownLatch(1);
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        List<Future<Boolean>> results = new ArrayList<>();
+
+        try {
+            for (int i = 0; i < 2; i++) {
+                LocalDateTime jobStart = start.plusMinutes(i * 75L);
+                results.add(executor.submit(() -> {
+                    ready.countDown();
+                    if (!startTogether.await(5, TimeUnit.SECONDS)) {
+                        throw new IllegalStateException("Timed out waiting to start concurrent bookings");
+                    }
+                    try {
+                        service.bookJob(1L, "Concurrent Customer", jobStart, jobStart.plusHours(1));
+                        return true;
+                    } catch (IllegalStateException conflict) {
+                        return false;
+                    }
+                }));
+            }
+
+            assertTrue(ready.await(5, TimeUnit.SECONDS), "Concurrent booking tasks did not become ready");
+            startTogether.countDown();
+            int successfulBookings = 0;
+            for (Future<Boolean> result : results) {
+                if (result.get(5, TimeUnit.SECONDS)) {
+                    successfulBookings++;
+                }
+            }
+            assertEquals(1, successfulBookings);
+            assertEquals(1, dataStore.getJobsForTechnician(1L).stream()
+                    .filter(job -> job.getStartTime().equals(start) || job.getStartTime().equals(start.plusMinutes(75)))
                     .count());
         } finally {
             startTogether.countDown();

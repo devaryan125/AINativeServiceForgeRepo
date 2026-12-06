@@ -1,6 +1,6 @@
 # Feature 2 — Agent Blueprint
 
-**Status:** Planning only; implementation remains on hold. The earlier Feature 2 package was approved, but the [ADR](./architecture-adr.md)'s release, notes, critic, identity, time, and status additions remain proposals requiring approval and appropriate separate specs.
+**Status:** The human approved the Feature 2 baseline for implementation on 2026-12-05. The [ADR](./architecture-adr.md)'s release, notes, critic, identity, time, and status additions remain proposals requiring approval and appropriate separate specs.
 
 | Agent | Assigned work | Input needed | Output produced | Handoff to |
 |---|---|---|---|---|

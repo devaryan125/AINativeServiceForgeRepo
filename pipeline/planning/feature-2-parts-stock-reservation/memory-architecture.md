@@ -1,6 +1,7 @@
 # Memory Architecture for Parts Reservation
 
-**Status:** Proposed design for mentor review  
+**Status:** Original B1 proposed design; see the [B2 audit](../../../memory_pipeline/memory-audit-report.md) for the later local demonstration and remaining gaps.
+
 **Project:** ServiceForge Feature 2, [Parts Stock and Reservation](../../features/feature-2-parts-stock-reservation.md)
 
 ## Purpose
@@ -48,7 +49,7 @@ The write path captures durable information after a turn. The read path retrieve
 - **Graph:** Not selected; the initial use case does not require multi-hop relationship queries.
 - Assistant-memory storage is separate from the application's mock data; no application database or external service is introduced.
 - Feature 1's [booking decision](../../decisions/feature-1-decisions.md) is relevant when booking behavior changes; it is not a stock-reservation rule.
-- The indexes, vector store, and retrieval pipeline are proposed, not implemented.
+- At the time of this design, the indexes, vector store, and retrieval pipeline were proposals. The later B2 demonstration implements a limited local JSON-based pipeline rather than the full design; see the [audit](../../../memory_pipeline/memory-audit-report.md).
 
 ## Scope and provenance
 
@@ -120,7 +121,7 @@ The **500-token hard ceiling** protects space for the live task while allowing a
 
 ## B2 validation checklist
 
-The following checks are planned for B2; they have not been run as part of this design.
+The following checks were planned for B2 and were not run as part of this design. See the [B2 audit](../../../memory_pipeline/memory-audit-report.md) for recorded results and limitations.
 
 - **Round trip:** Store a source-linked Feature 1 decision, retrieve it in a later relevant Feature 2 task, and confirm its source and status. The booking decision must not be presented as a stock-reservation rule.
 - **Retention:** Keep a verified, useful fact; exclude raw stdout, conversation dumps, duplicates, and sensitive data from both the structured and vector stores.
@@ -131,4 +132,4 @@ The following checks are planned for B2; they have not been run as part of this 
 
 ## Next step
 
-Following mentor review, this design can inform the B2 implementation and audit. The selected vector technology, namespace identifiers, retention policy, and token allocations need confirmation before implementation.
+The later [B2 audit](../../../memory_pipeline/memory-audit-report.md) compares the demonstration with this design and identifies decisions and gaps remaining before a real deployment.
