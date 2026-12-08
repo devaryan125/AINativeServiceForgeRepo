@@ -1,0 +1,58 @@
+test_availability_uses_backend_conflicts_and_rejects_mismatched_response (mcp_server.test_server.BoundaryTest.test_availability_uses_backend_conflicts_and_rejects_mismatched_response) ... ok
+test_old_backend_partial_response_warns_that_stock_may_have_changed (mcp_server.test_server.BoundaryTest.test_old_backend_partial_response_warns_that_stock_may_have_changed) ... ok
+test_oversized_brief_fails_instead_of_dumping_data (mcp_server.test_server.BoundaryTest.test_oversized_brief_fails_instead_of_dumping_data) ... ok
+test_stock_lookup_timeout_reports_error_without_reservation (mcp_server.test_server.BoundaryTest.test_stock_lookup_timeout_reports_error_without_reservation) ... ok
+test_unreachable_backend_reports_retry_guidance (mcp_server.test_server.BoundaryTest.test_unreachable_backend_reports_retry_guidance) ... ok
+test_protocol_and_dispatch_workflow (mcp_server.test_server.StdioProtocolTest.test_protocol_and_dispatch_workflow) ... execute program 'C:\\Users\\DeviSenapati\\Desktop\\AINativeServiceForgeRepo\\mcp_server\\.venv\\Scripts\\python.exe': <_WindowsSubprocessTransport pid=17400 running stdin=<_ProactorWritePipeTransport fd=860 read=<_OverlappedFuture pending cb=[_ProactorWritePipeTransport._pipe_closed()] created at C:\Users\DeviSenapati\AppData\Local\Programs\Python\Python314\Lib\asyncio\windows_events.py:494>> stdout=<_ProactorReadPipeTransport fd=864 read=<_OverlappedFuture pending cb=[_ProactorReadPipeTransport._loop_reading()] created at C:\Users\DeviSenapati\AppData\Local\Programs\Python\Python314\Lib\asyncio\windows_events.py:507>>>
+Processing request of type ListToolsRequest
+Processing request of type ListResourcesRequest
+Processing request of type ListPromptsRequest
+Processing request of type GetPromptRequest
+Processing request of type ReadResourceRequest
+HTTP Request: GET http://127.0.0.1:60128/api/dispatch/parts "HTTP/1.0 200 OK"
+Processing request of type ReadResourceRequest
+HTTP Request: GET http://127.0.0.1:60128/api/dispatch/technicians "HTTP/1.0 200 OK"
+HTTP Request: GET http://127.0.0.1:60128/api/dispatch/jobs "HTTP/1.0 200 OK"
+Processing request of type CallToolRequest
+HTTP Request: GET http://127.0.0.1:60128/api/dispatch/jobs "HTTP/1.0 200 OK"
+HTTP Request: GET http://127.0.0.1:60128/api/dispatch/technicians "HTTP/1.0 200 OK"
+HTTP Request: GET http://127.0.0.1:60128/api/dispatch/policy "HTTP/1.0 200 OK"
+HTTP Request: GET http://127.0.0.1:60128/api/dispatch/jobs/1/availability/1 "HTTP/1.0 200 OK"
+HTTP Request: GET http://127.0.0.1:60128/api/dispatch/jobs/1/availability/2 "HTTP/1.0 200 OK"
+Processing request of type CallToolRequest
+Processing request of type CallToolRequest
+HTTP Request: GET http://127.0.0.1:60128/api/dispatch/parts "HTTP/1.0 200 OK"
+Processing request of type CallToolRequest
+HTTP Request: GET http://127.0.0.1:60128/api/dispatch/parts "HTTP/1.0 200 OK"
+Processing request of type CallToolRequest
+Processing request of type CallToolRequest
+Processing request of type CallToolRequest
+Processing request of type CallToolRequest
+Processing request of type CallToolRequest
+HTTP Request: GET http://127.0.0.1:60128/api/dispatch/parts "HTTP/1.0 200 OK"
+HTTP Request: POST http://127.0.0.1:60128/api/reservations "HTTP/1.0 201 Created"
+Processing request of type CallToolRequest
+HTTP Request: GET http://127.0.0.1:60128/api/dispatch/parts "HTTP/1.0 200 OK"
+HTTP Request: POST http://127.0.0.1:60128/api/reservations "HTTP/1.0 201 Created"
+Processing request of type CallToolRequest
+HTTP Request: GET http://127.0.0.1:60128/api/dispatch/parts "HTTP/1.0 200 OK"
+HTTP Request: POST http://127.0.0.1:60128/api/reservations "HTTP/1.0 409 Conflict"
+Processing request of type CallToolRequest
+HTTP Request: GET http://127.0.0.1:60128/api/dispatch/parts "HTTP/1.0 200 OK"
+HTTP Request: POST http://127.0.0.1:60128/api/reservations "HTTP/1.0 409 Conflict"
+Processing request of type CallToolRequest
+HTTP Request: GET http://127.0.0.1:60128/api/dispatch/parts "HTTP/1.0 200 OK"
+HTTP Request: POST http://127.0.0.1:60128/api/reservations "HTTP/1.0 404 Not Found"
+Processing request of type CallToolRequest
+HTTP Request: GET http://127.0.0.1:60128/api/dispatch/parts "HTTP/1.0 200 OK"
+HTTP Request: POST http://127.0.0.1:60128/api/reservations "HTTP/1.0 201 Created"
+Processing request of type CallToolRequest
+HTTP Request: GET http://127.0.0.1:60128/api/dispatch/parts "HTTP/1.0 200 OK"
+HTTP Request: POST http://127.0.0.1:60128/api/reservations "HTTP/1.0 201 Created"
+<_WindowsSubprocessTransport pid=17400 running stdin=<_ProactorWritePipeTransport closed> stdout=<_ProactorReadPipeTransport closed>> exited with return code 0
+ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 5.725s
+
+OK

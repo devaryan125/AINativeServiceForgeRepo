@@ -1,6 +1,6 @@
 # Feature 2 — Parts Reservation ADR
 
-**Status:** Baseline approved for implementation on 2026-12-05 and candidate-built; completion review is pending. Extensions remain proposals.
+**Status:** Baseline approved for implementation on 2026-12-05 and candidate-built; completion review is pending. On 2026-12-08 the separate [C1 reservation scope](../../features/feature-c1-guarded-reservations.md) was approved and implemented locally: its critic, inert request notes and staged batch operation supersede the corresponding proposals below. Release and identity remain proposals.
 
 **Related specification:** [Feature 2 — Parts Stock and Reservation](../../features/feature-2-parts-stock-reservation.md)
 
@@ -19,7 +19,7 @@ Two users may request the last unit of a part for different scheduled jobs. Only
 - **Proposed release extension:** Under the same protection, change an active reservation to released once. Repeating the release does not increase availability again.
 - **Proposed critic and notes extensions:** Run a trusted, local critic on the proposed reservation before finalization. A rejection or unavailable critic prevents finalization and leaves stock unchanged. Job notes are context only and cannot override system rules or the critic.
 
-**Scope for approval:** Release, notes, the critic, user identity, time, and status are not in the current Feature 2 specification. They are proposals for this assignment and need human approval and appropriate separate feature specifications before implementation. The identity source and critic rules remain open questions.
+**Original scope boundary:** Release, notes, the critic, user identity, time, and status are not in the Feature 2 specification. The separately approved C1 scope defines critic and notes behavior; release, identity, time and status remain outside that scope.
 
 ## Reason
 

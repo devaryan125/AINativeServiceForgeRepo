@@ -2,19 +2,24 @@ package com.serviceforge.controller;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.serviceforge.ServiceForgeApplication;
 import com.serviceforge.data.MockDataStore;
 import com.serviceforge.dto.ReservationRequest;
+import com.serviceforge.model.Job;
 import com.serviceforge.model.JobStatus;
 import com.serviceforge.service.PartsReservationService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.http.MediaType;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -111,6 +116,17 @@ class PartsReservationAcceptanceTest {
     }
 
     @Test
+    void reservationOfFourFromSevenLeavesThreeAvailable() throws Exception {
+        success(reserve("setup-seven", payload(101, 2, "3")), 3, 3, 0, "RESERVED");
+
+        success(reserve("reserve-four", payload(101, 1, "4")), 4, 4, 0, "RESERVED");
+        JsonNode remaining = stock(101);
+        assertEquals(10, remaining.path("onHand").asInt(-1));
+        assertEquals(7, remaining.path("reserved").asInt(-1));
+        assertEquals(3, remaining.path("available").asInt(-1));
+    }
+
+    @Test
     void fullAndExactRequestsSucceedAndInsufficientStockIsRejected() throws Exception {
         success(reserve("full", payload(101, 1, "4")), 4, 4, 0, "RESERVED");
         assertEquals(6, stock(101).path("available").asInt());
@@ -126,9 +142,23 @@ class PartsReservationAcceptanceTest {
     @Test
     void zeroStockRejectedWithoutStateChange() throws Exception {
         JsonNode before = stock(103);
+        var jobsBefore = store.getDispatchJobs();
         assertEquals(0, before.path("onHand").asInt());
         error(reserve("zero", payload(103, 1, "5")), 409);
         assertEquals(before, stock(103));
+        assertEquals(jobsBefore, store.getDispatchJobs());
+    }
+
+    @Test
+    void reservationDoesNotApplyTravelBufferToAlreadyScheduledJobs() throws Exception {
+        LocalDateTime start = LocalDateTime.of(2030, 1, 1, 10, 0);
+        store.save(new Job(50L, 1L, "First", start, start.plusHours(1), JobStatus.SCHEDULED));
+        store.save(new Job(51L, 1L, "Second", start.plusHours(1),
+                start.plusHours(2), JobStatus.SCHEDULED));
+
+        success(reserve("first-job", payload(101, 50, "1")), 1, 1, 0, "RESERVED");
+        success(reserve("second-job", payload(101, 51, "1")), 1, 1, 0, "RESERVED");
+        assertEquals(2, stock(101).path("reserved").asInt(-1));
     }
 
     @Test
@@ -297,6 +327,42 @@ class PartsReservationAcceptanceTest {
         error(reserve("retry-smaller", payload(102, 1, "5")), 409);
         assertEquals(before, stock(102));
         success(reserve("retry-smaller", payload(102, 1, "3")), 3, 3, 0, "RESERVED");
+    }
+
+    @Test
+    void identicalRequestWithNewKeyUsesCurrentStock() throws Exception {
+        String request = payload(102, 1, "2");
+        success(reserve("first", request), 2, 2, 0, "RESERVED");
+        JsonNode before = stock(102);
+
+        error(reserve("new-key", request), 409);
+        assertEquals(before, stock(102));
+        assertEquals(2, before.path("reserved").asInt(-1));
+        assertEquals(1, before.path("available").asInt(-1));
+    }
+
+    @Test
+    void restartingApplicationResetsStockAndAcceptedKeys() throws Exception {
+        try (var context = new SpringApplicationBuilder(ServiceForgeApplication.class)
+                .run("--server.port=0", "--server.address=127.0.0.1", "--spring.main.banner-mode=off")) {
+            http = MockMvcBuilders.webAppContextSetup(assertInstanceOf(WebApplicationContext.class, context)).build();
+            String originalRequest = payload(102, 1, "1");
+            JsonNode original = success(reserve("restart-key", originalRequest), 1, 1, 0, "RESERVED");
+            assertEquals(original, success(reserve("restart-key", originalRequest), 1, 1, 0, "RESERVED"));
+            assertEquals(1, stock(102).path("reserved").asInt(-1));
+            error(reserve("restart-key", payload(102, 1, "2")), 409);
+        }
+
+        try (var context = new SpringApplicationBuilder(ServiceForgeApplication.class)
+                .run("--server.port=0", "--server.address=127.0.0.1", "--spring.main.banner-mode=off")) {
+            http = MockMvcBuilders.webAppContextSetup(assertInstanceOf(WebApplicationContext.class, context)).build();
+            JsonNode reset = stock(102);
+            assertEquals(3, reset.path("onHand").asInt(-1));
+            assertEquals(0, reset.path("reserved").asInt(-1));
+            assertEquals(3, reset.path("available").asInt(-1));
+            success(reserve("restart-key", payload(102, 1, "2")), 2, 2, 0, "RESERVED");
+            assertEquals(2, stock(102).path("reserved").asInt(-1));
+        }
     }
 
     @Test

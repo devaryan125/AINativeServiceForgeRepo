@@ -108,4 +108,9 @@ place of a feature number to avoid confusion.
 
 ## Artifacts this feature touches
 
-To be completed by the developer and tester after approval.
+- `backend/src/main/java/com/serviceforge/data/MockDataStore.java` — shared protected reservation staging, publication and replay.
+- `backend/src/main/java/com/serviceforge/dto/ReservationRequest.java` and `BatchReservationRequest.java` — inert optional notes and batch request shape.
+- `backend/src/main/java/com/serviceforge/service/ReservationCritic.java`, `LocalReservationCritic.java` and `CriticUnavailableException.java` — structured local critic and fail-closed error.
+- `backend/src/main/java/com/serviceforge/service/PartsReservationService.java` and `controller/PartsReservationController.java` — batch endpoint and critic error mapping.
+- `backend/src/test/java/com/serviceforge/controller/GuardedReservationAcceptanceTest.java` — C1 extension acceptance and contention tests.
+- `pipeline/feature2/test-plan.md` and `validation-report.md` — acceptance mapping and verification evidence.

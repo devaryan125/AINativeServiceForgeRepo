@@ -1,0 +1,19 @@
+
+> serviceforge-frontend@0.1.0 test
+> ng test --watch=false --browsers=ChromeHeadless
+
+- Generating browser application bundles (phase: setup)...
+√ Browser application bundle generation complete.
+07 12 2026 15:03:05.422:INFO [karma-server]: Karma v6.4.4 server started at http://localhost:9876/
+07 12 2026 15:03:05.423:INFO [launcher]: Launching browsers ChromeHeadless with concurrency unlimited
+07 12 2026 15:03:05.440:INFO [launcher]: Starting browser ChromeHeadless
+07 12 2026 15:03:05.975:INFO [Chrome Headless 158.0.0.0 (Windows 10)]: Connected on socket qyD29IY49iscIAGXAAAA with id 89027665
+Chrome Headless 158.0.0.0 (Windows 10): Executed 0 of 4[32m SUCCESS[39m (0 secs / 0 secs)
+[1A[2KChrome Headless 158.0.0.0 (Windows 10): Executed 1 of 4[32m SUCCESS[39m (0 secs / 0.083 secs)
+[1A[2KChrome Headless 158.0.0.0 (Windows 10): Executed 2 of 4[32m SUCCESS[39m (0 secs / 0.091 secs)
+[1A[2KChrome Headless 158.0.0.0 (Windows 10): Executed 3 of 4[32m SUCCESS[39m (0 secs / 0.097 secs)
+[1A[2KChrome Headless 158.0.0.0 (Windows 10): Executed 4 of 4[32m SUCCESS[39m (0 secs / 0.103 secs)
+[1A[2KChrome Headless 158.0.0.0 (Windows 10): Executed 4 of 4[32m SUCCESS[39m (0.119 secs / 0.103 secs)
+[32mTOTAL: 4 SUCCESS[39m
+√ Browser application bundle generation complete.
+√ Browser application bundle generation complete.

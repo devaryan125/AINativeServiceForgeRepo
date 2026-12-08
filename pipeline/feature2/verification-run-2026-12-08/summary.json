@@ -1,0 +1,45 @@
+{
+  "revision": "bfdf5e46fba131fc1b4915d1d57f107b79bd5af5",
+  "worktree_dirty": true,
+  "suites": [
+    {
+      "suite": "backend",
+      "command": [
+        "C:\\WINDOWS\\system32\\cmd.exe",
+        "/d",
+        "/c",
+        "mvn.cmd",
+        "test"
+      ],
+      "status": "passed",
+      "reason": ""
+    },
+    {
+      "suite": "frontend",
+      "command": [
+        "C:\\WINDOWS\\system32\\cmd.exe",
+        "/d",
+        "/c",
+        "npm.cmd",
+        "test",
+        "--",
+        "--watch=false",
+        "--browsers=ChromeHeadless"
+      ],
+      "status": "passed",
+      "reason": ""
+    },
+    {
+      "suite": "mcp",
+      "command": [
+        "C:\\Users\\DeviSenapati\\Desktop\\AINativeServiceForgeRepo\\mcp_server\\.venv\\Scripts\\python.exe",
+        "-m",
+        "unittest",
+        "mcp_server.test_server",
+        "-v"
+      ],
+      "status": "passed",
+      "reason": ""
+    }
+  ]
+}
