@@ -1,8 +1,10 @@
 package com.serviceforge.controller;
 
 import com.serviceforge.dto.ApiError;
+import com.serviceforge.dto.BatchReservationRequest;
 import com.serviceforge.dto.ReservationRequest;
 import com.serviceforge.dto.StockSummary;
+import com.serviceforge.service.CriticUnavailableException;
 import com.serviceforge.service.PartsReservationService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -42,6 +44,18 @@ public class PartsReservationController {
             @RequestHeader(value = "Idempotency-Key", required = false) String key,
             @RequestBody ReservationRequest request) {
         return ResponseEntity.status(201).body(reservationService.reserve(key, request));
+    }
+
+    @PostMapping("/api/reservations/batch")
+    public ResponseEntity<?> reserveBatch(
+            @RequestHeader(value = "Idempotency-Key", required = false) String key,
+            @RequestBody BatchReservationRequest request) {
+        return ResponseEntity.status(201).body(reservationService.reserveBatch(key, request));
+    }
+
+    @ExceptionHandler(CriticUnavailableException.class)
+    public ResponseEntity<ApiError> criticUnavailable(CriticUnavailableException exception) {
+        return ResponseEntity.status(503).body(new ApiError(exception.getMessage()));
     }
 
     @ExceptionHandler(NoSuchElementException.class)

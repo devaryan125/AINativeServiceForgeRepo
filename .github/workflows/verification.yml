@@ -1,0 +1,44 @@
+name: Repository verification
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install test dependencies
+        run: |
+          python -m pip install -r mcp_server/requirements.txt
+          npm --prefix frontend install --no-package-lock --no-fund
+      - name: Check verification result handling
+        run: python -m unittest pipeline.test_verify -v
+      - name: Run verification suites
+        run: python pipeline/verify.py --output-dir "${{ runner.temp }}/serviceforge-verification"
+      - name: Publish verification output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verification-output
+          path: ${{ runner.temp }}/serviceforge-verification
+          if-no-files-found: warn
+          retention-days: 7

@@ -1,6 +1,7 @@
 package com.serviceforge.service;
 
 import com.serviceforge.data.MockDataStore;
+import com.serviceforge.dto.BatchReservationRequest;
 import com.serviceforge.dto.ReservationRequest;
 import com.serviceforge.dto.ReservationResponse;
 import com.serviceforge.dto.StockSummary;
@@ -26,5 +27,9 @@ public class PartsReservationService {
 
     public ReservationResponse reserve(String key, ReservationRequest request) {
         return dataStore.reserve(key, request);
+    }
+
+    public List<ReservationResponse> reserveBatch(String key, BatchReservationRequest request) {
+        return dataStore.reserveBatch(key, request);
     }
 }

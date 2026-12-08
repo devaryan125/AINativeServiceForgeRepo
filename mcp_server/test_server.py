@@ -8,6 +8,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
+import httpx
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 from pydantic import AnyUrl
@@ -205,6 +206,13 @@ class StdioProtocolTest(unittest.IsolatedAsyncioTestCase):
 
 
 class BoundaryTest(unittest.IsolatedAsyncioTestCase):
+    async def test_stock_lookup_timeout_reports_error_without_reservation(self):
+        timeout = httpx.ReadTimeout("stock lookup timed out")
+        with patch.object(httpx.AsyncClient, "request", new_callable=AsyncMock, side_effect=timeout) as request:
+            with self.assertRaisesRegex(ValueError, "did not respond"):
+                await server.get_part_stock("SF-101")
+            request.assert_awaited_once_with("GET", "/api/dispatch/parts", json=None, headers={})
+
     async def test_old_backend_partial_response_warns_that_stock_may_have_changed(self):
         part = server.Part(partId=101, sku="SF-101", name="Sample", onHand=3, reserved=0, available=3)
         partial = {"partId": 101, "jobId": 1, "requestedQuantity": 5, "reservedQuantity": 3,
