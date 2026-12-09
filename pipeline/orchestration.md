@@ -10,7 +10,7 @@ Anyone — human or agent — can kick this off with a single instruction:
 
 That one line is the only input. Everything else below is how it gets turned into a shipped feature.
 
-## The three steps
+## The stages
 
 ### 1 — BA (turns intent into a spec)
 
@@ -34,6 +34,26 @@ That one line is the only input. Everything else below is how it gets turned int
 - **What it does:** writes and runs tests against the Definition of Done in the spec from step 1 — not against what the code happens to do, but against what it was supposed to do.
 - **Output:** test results. If they fail, the loop returns to step 2, not step 1 — the spec doesn't change because the code didn't meet it.
 
+### 4 — Reviewer (independently challenges the implementation)
+
+- **Role definition:** `.github/agents/review-agent.agent.md`.
+- **Standard:** `.github/instructions/review-checklist.instructions.md`, read
+  explicitly by the reviewer before reviewing.
+- **Handoff:** After Tester results are available, explicitly invoke the
+  reviewer on the same revision and intended change scope. Provide the
+  approved spec, applicable rules, design decisions, test results, and
+  independently obtained secrets-scan evidence. For the current Feature 2
+  C2 review, use the user-selected committed Feature 2 and C1 specifications
+  as the requirements source; state that Jira was not fetched.
+- **Output:** A read-only reviewer returns a checklist-structured report.
+  For Feature 2, the orchestrator saves it as
+  `docs/reviews/feature-2-review.md` without changing its findings. Failed or
+  unresolved required checks result in No-Ship; fixes return to development
+  and testing before another independent review.
+- **Execution boundary:** This is an explicit handoff, not proof of
+  automatic agent invocation or an enforced merge gate. Host support and
+  invocation must be demonstrated for each execution environment.
+
 ## Safe recovery
 
 If any step produces something that doesn't match its input (a spec with no Definition of Done, code that doesn't match the spec, tests that can't run), stop and surface that to a human rather than proceeding on a guess. This pipeline has no silent fallback.
@@ -44,11 +64,11 @@ The [local memory pipeline](../memory_pipeline/memory-audit-report.md) demonstra
 
 ## Human checkpoints
 
-A human reviews and approves the output of step 1 (the spec, including its acceptance criteria, edge cases, dependencies, and metrics) before step 2 starts. After development and testing, a human reviews the implementation and test results before delivery or a completion claim. Between these checkpoints, work can proceed unless something trips the safe-recovery condition above.
+A human reviews and approves the output of step 1 (the spec, including its acceptance criteria, edge cases, dependencies, and metrics) before step 2 starts. After development, testing and review, a human reviews the implementation, test results and review recommendation before delivery or a completion claim. A reviewer recommendation does not replace the human decision. Between these checkpoints, work can proceed unless something trips the safe-recovery condition above.
 
 ## Running this in each tool
 
-- **Claude Code:** the three role files under `.claude/agents/` are real Claude Code subagents (they have the frontmatter Claude Code expects). Say "develop this feature: `<intent>`" and Claude Code should route through them in order, per this document.
-- **GitHub Copilot:** use the matching prompt files in `.github/prompts/` (`ba-agent.prompt.md`, `developer-agent.prompt.md`, `tester-agent.prompt.md`) as slash commands, in the order above, or paste this document into a Copilot Chat session as context.
-- **Codex / any `AGENTS.md`-reading CLI agent:** `AGENTS.md` already points here. Give the same "develop this feature" instruction; the agent should read the three role files under `.claude/agents/` as plain markdown (the YAML header is harmless to ignore) and follow the same three steps.
-- **Anyone without an agent tool:** the three role files are readable specs. Do the three steps yourself, in order.
+- **Claude Code:** use the three existing role files under `.claude/agents/` in order. The Copilot reviewer definition is a readable standard, but a Claude-specific reviewer and its execution have not been established.
+- **GitHub Copilot:** use the matching prompt files in `.github/prompts/` (`ba-agent.prompt.md`, `developer-agent.prompt.md`, `tester-agent.prompt.md`) in order, then explicitly invoke the review agent in a host that has loaded it.
+- **Codex / any `AGENTS.md`-reading CLI agent:** follow the stages in order, using the role definitions as readable instructions; do not claim independent agent execution unless it actually occurred.
+- **Anyone without an agent tool:** follow the readable role definitions in order and clearly disclose that the review was not performed by an independent agent.
