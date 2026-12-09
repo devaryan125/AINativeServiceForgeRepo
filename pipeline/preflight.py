@@ -112,12 +112,14 @@ def bindings(config_path, config, root):
     return hashes(paths)
 
 
-def integration(name, config, require_live):
+def integration(name, config, require_live, require_delivery=False):
     data = config["integrations"][name]
     if not isinstance(data["required"], bool) or not isinstance(data.get("evidence"), str) or not data["evidence"].strip():
         raise ValueError(f"{name} must explicitly declare applicability and evidence/reason")
     if name == "live-mcp" and data["required"] != require_live:
         raise ValueError("live-mcp applicability must match the state's --require-live-mcp flag")
+    if name == "c3" and require_delivery and not data["required"]:
+        raise ValueError("C3 is required for a run with a delivery stage")
     if not data["required"]:
         if data.get("status") != "not-applicable":
             raise ValueError(f"{name}: optional integration must explicitly be not-applicable")
@@ -218,7 +220,8 @@ def run(state, state_path, config_path, root=ROOT):
         check("ba-memory", memory)
         for name in ("live-mcp", "c3"):
             try:
-                status, detail = integration(name, config, state["require_live"])
+                status, detail = integration(name, config, state["require_live"],
+                                             state.get("delivery_required", False))
                 checks.append({"id": name, "status": status, "detail": detail})
                 if name == "live-mcp" and status == "passed":
                     captured["live-backend"] = detail["backend"]

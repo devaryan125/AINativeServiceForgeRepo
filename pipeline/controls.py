@@ -2,6 +2,7 @@
 
 import argparse
 from contextlib import contextmanager
+from copy import deepcopy
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -32,8 +33,14 @@ WIRING_FILES = tuple(ROLES.values()) + tuple(
     "AGENTS.md", "pipeline/orchestration.md", ".github/copilot-instructions.md",
     ".github/instructions/review-checklist.instructions.md", ".github/hooks/secrets-scan.json",
     ".github/hooks/secrets-scan.mjs", ".github/hooks/secrets-scan.test.mjs",
+    ".github/skills/create-pr/SKILL.md", ".github/skills/publish-pr-review/SKILL.md",
+    "plugins/checklist-review/plugin.json",
+    "plugins/checklist-review/skills/create-draft-pr/SKILL.md",
+    "plugins/checklist-review/skills/publish-checklist-review/SKILL.md",
+    "plugins/checklist-review/skills/checklist-review/SKILL.md",
+    "plugins/checklist-review/com.github.copilot/agents/checklist-reviewer.agent.md",
     "memory_pipeline/pipeline_step.py", "frontend/karma.pipeline.cjs", "pipeline/unittest_run.py",
-    "pipeline/preflight.py", "pipeline/test_preflight.py",
+    "pipeline/preflight.py", "pipeline/test_preflight.py", "pipeline/test_c3.py",
     ".github/workflows/verification.yml", "pipeline/verify.py", "pipeline/controls.py", "pipeline/evidence.py",
 ) + tuple(f".github/prompts/{role}-agent.prompt.md" for role in ("ba", "developer", "tester"))
 
@@ -181,8 +188,9 @@ def check_wiring(root=ROOT):
     if "pipeline/verify.py" not in (root / ".github/workflows/verification.yml").read_text(encoding="utf-8"):
         raise ValueError("CI does not invoke repository verification")
     verification = (root / "pipeline/verify.py").read_text(encoding="utf-8")
-    if any(module not in verification for module in ("pipeline.test_controls", "pipeline.test_preflight")):
-        raise ValueError("Verification does not run the stage-control/preflight regressions")
+    if any(module not in verification for module in ("pipeline.test_controls", "pipeline.test_preflight",
+                                                      "pipeline.test_c3")):
+        raise ValueError("Verification does not run the stage-control/preflight/C3 regressions")
     return {"wiring": "passed", "roles": list(ROLES), "design": "bounded general-purpose delegation"}
 
 
@@ -196,7 +204,7 @@ def hashes(paths):
     return result
 
 
-def initialize_state(path, spec, design, root=ROOT, require_live=False):
+def initialize_state(path, spec, design, root=ROOT, require_live=False, require_delivery=True):
     path = Path(path).resolve()
     if path.is_relative_to(Path(root).resolve()):
         raise ValueError("Checkpoint state must be outside the repository")
@@ -204,6 +212,7 @@ def initialize_state(path, spec, design, root=ROOT, require_live=False):
     if any(not value.is_relative_to(Path(root).resolve()) for value in (spec, design)) or spec == design:
         raise ValueError("Spec/design must be distinct repository paths")
     state = {"version": 1, "spec": str(spec), "design": str(design), "require_live": require_live,
+             "delivery_required": require_delivery,
              "next_id": 1, "repair_after": 0, "reopen": {}, "preflights": [],
              "attempts": {stage: [] for stage in STAGES}}
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -216,6 +225,13 @@ def load_state(path):
     state = json.loads(Path(path).read_text(encoding="utf-8"))
     if state["version"] != 1 or set(state["attempts"]) != set(STAGES):
         raise ValueError("Invalid checkpoint schema")
+    if ("delivery_required" in state and not isinstance(state["delivery_required"], bool)
+            or not isinstance(state.get("deliveries", []), list)):
+        raise ValueError("Invalid delivery checkpoint schema")
+    for index, entry in enumerate(state.get("deliveries", []), 1):
+        if (not isinstance(entry, dict) or entry.get("id") != index
+                or entry.get("status") not in ("authorized", "recorded", "failed")):
+            raise ValueError("Invalid delivery attempt history")
     identifiers = sorted(entry["id"] for entries in state["attempts"].values() for entry in entries)
     if identifiers != list(range(1, state["next_id"])):
         raise ValueError("Checkpoint history/counter mismatch; do not reset attempts")
@@ -296,6 +312,23 @@ def recover(state, root=ROOT):
                     "blocked": blocked or bool(running_stages), "requires_closing_attempt": bool(running_stages),
                     "running_stage": running_stages[0] if running_stages else None}
         predecessor = entry["id"]
+    if state.get("delivery_required", False):
+        entries = state.get("deliveries", [])
+        entry = entries[-1] if entries else None
+        if entry is None or entry["status"] != "recorded":
+            return {"next_stage": "delivery", "reason": "draft PR delivery is not yet recorded",
+                    "blocked": bool(entry and entry["status"] == "failed")}
+        try:
+            if hashes(entry["inputs"]) != entry["inputs"] or hashes(entry["outputs"]) != entry["outputs"]:
+                raise ValueError("delivery evidence changed")
+            result = json.loads(Path(entry["results"][-1]).read_text(encoding="utf-8"))
+            if (result["review"] != "submitted" or result["github_checks"] != "passed"
+                    or result.get("review_verdict") != "Ship"):
+                return {"next_stage": "delivery", "reason": "GitHub review or PR checks are not passing",
+                        "blocked": (result["github_checks"] == "failed"
+                                    or result.get("review_verdict") == "No-Ship")}
+        except (OSError, ValueError, KeyError, TypeError, IndexError) as exc:
+            return {"next_stage": "delivery", "reason": f"delivery evidence invalid: {exc}", "blocked": True}
     return {"next_stage": None, "reason": "all recorded gates passed", "blocked": False}
 
 
@@ -386,6 +419,191 @@ def completion_write_approval(state_path, root, proposed):
     if scope is None or proposed not in memory_plan(scope["memory_plan"])["writes"]:
         raise ValueError("Memory write is not included in the approved completion plan")
     return entry["decision_ref"]
+
+
+def delivery_review(state, root=ROOT):
+    """Validate the existing gates without turning a No-Ship into a pass."""
+    reviewer = latest(state, "reviewer")
+    if reviewer is None or any(latest(state, stage) and latest(state, stage)["status"] == "running"
+                               for stage in WORKERS):
+        raise ValueError("Delivery needs a finished independent review and no running worker")
+    report = reviewer.get("report")
+    if not report or reviewer.get("outputs", {}).get(report) != digest(report):
+        raise ValueError("Delivery needs the unchanged independent review report")
+    verdict = validate_review(state["spec"], report)
+    if verdict == "Ship":
+        check = deepcopy(state)
+        check["delivery_required"] = False
+        if reviewer["status"] != "passed" or recover(check, root)["next_stage"] is not None:
+            raise ValueError("Ship delivery requires current gates and completion approval")
+        if not latest(state, "completion").get("post_completion"):
+            raise ValueError("Ship delivery requires the combined completion approval")
+    else:
+        if (reviewer["status"] != "failed"
+                or reviewer.get("reason") != "No-Ship: Developer repair and fresh Tester/Reviewer gates required"
+                or state["repair_after"] != reviewer["id"]):
+            raise ValueError("No-Ship delivery needs the current failed review, not another failure")
+        check = deepcopy(state)
+        latest(check, "reviewer")["status"] = "passed"
+        check["repair_after"] = 0
+        check["delivery_required"] = False
+        readiness = recover(check, root)
+        if readiness["next_stage"] != "completion" or readiness["blocked"]:
+            raise ValueError(f"No-Ship delivery needs current passing earlier gates: {readiness}")
+        review_text = Path(report).read_text(encoding="utf-8")
+        security = re.search(r"(?ms)^## 3\.[^\n]*\n(.*?)(?=^## 4\.)", review_text)
+        if security and re.search(r"\*\*(?:Fail|Needs Human Decision)\b", security[1]):
+            raise ValueError("Unresolved security findings block delivery")
+        for line in review_text.splitlines():
+            cells = [cell.strip().replace("**", "") for cell in line.strip().strip("|").split("|")]
+            if (len(cells) == 3 and (cells[0] == "SECURITY" or re.fullmatch(r"S-\d+", cells[0]))
+                    and cells[1] != "Pass"):
+                raise ValueError("Unresolved security findings block delivery")
+    return verdict
+
+
+def validate_delivery_diff(root, base, head, summary):
+    files = summary.get("snapshot_after", {}).get("files")
+    if not isinstance(files, dict):
+        raise ValueError("Verification snapshot has no file hashes")
+
+    def git(*args):
+        return subprocess.run(["git", "--literal-pathspecs", *args], cwd=root, check=True,
+                              capture_output=True, timeout=30).stdout
+
+    changed = git("diff", "--no-renames", "--name-only", "-z", f"{base}...{head}").split(b"\0")
+    paths = [os.fsdecode(path) for path in changed if path]
+    if not paths:
+        raise ValueError("Delivery diff is empty")
+    for path in paths:
+        tree = git("ls-tree", "-z", head, "--", path)
+        if not tree:
+            if files.get(path) is not None:
+                raise ValueError(f"Deleted PR file differs from tested snapshot: {path}")
+            continue
+        metadata = tree.split(b"\t", 1)[0].split()
+        if len(metadata) != 3 or metadata[1] != b"blob":
+            raise ValueError(f"Unsupported PR file type: {path}")
+        expected = hashlib.sha256(git("cat-file", "blob", metadata[2].decode("ascii"))).hexdigest()
+        if files.get(path) != expected:
+            raise ValueError(f"PR file differs from tested snapshot: {path}")
+
+
+def delivery_c3(state):
+    report = json.loads(Path(state["preflights"][-1]["report"]).read_text(encoding="utf-8"))
+    configuration = report.get("configuration") if isinstance(report, dict) else None
+    integrations = configuration.get("integrations") if isinstance(configuration, dict) else None
+    c3 = integrations.get("c3") if isinstance(integrations, dict) else None
+    items = report.get("checks") if isinstance(report, dict) else None
+    if not isinstance(c3, dict) or not isinstance(items, list) or any(not isinstance(item, dict) for item in items):
+        raise ValueError("Delivery requires a valid C3 preflight report")
+    checks = [item for item in items if item.get("id") == "c3"]
+    if c3.get("required") is not True or len(checks) != 1 or checks[0].get("status") != "passed":
+        raise ValueError("Delivery requires a passing, explicitly required C3 preflight")
+
+
+def authorize_delivery(state, proposal_path, decision_ref, root=ROOT):
+    if not decision_ref.strip():
+        raise ValueError("Delivery needs a separate explicit human decision reference")
+    deliveries = state.setdefault("deliveries", [])
+    if deliveries and deliveries[-1]["status"] == "authorized":
+        raise ValueError("Finish or close the existing delivery before authorizing another")
+    verdict = delivery_review(state, root)
+    delivery_c3(state)
+    proposal_path = Path(proposal_path).resolve()
+    if proposal_path.is_relative_to(Path(root).resolve()):
+        raise ValueError("Delivery proposal must stay in the external run directory")
+    proposal = json.loads(proposal_path.read_text(encoding="utf-8"))
+    required = {"repository", "base", "head", "base_sha", "head_sha", "title", "body",
+                "draft", "verdict", "scan_report"}
+    if not isinstance(proposal, dict) or set(proposal) != required:
+        raise ValueError("Delivery proposal has missing or unexpected fields")
+    if any(not isinstance(proposal[name], str) or not proposal[name].strip()
+           for name in required - {"draft"}):
+        raise ValueError("Delivery proposal fields must be nonempty strings")
+    if (proposal["draft"] is not True or proposal["verdict"] != verdict
+            or not re.fullmatch(r"[a-f0-9]{40,64}", proposal["base_sha"])
+            or not re.fullmatch(r"[a-f0-9]{40,64}", proposal["head_sha"])
+            or not re.fullmatch(r"[^/\s]+/[^/\s]+", proposal["repository"])):
+        raise ValueError("Delivery proposal must identify the exact draft, revisions and review verdict")
+    if verdict == "No-Ship" and (not proposal["title"].startswith("[No-Ship]")
+                                  or "No-Ship" not in proposal["body"]):
+        raise ValueError("A No-Ship draft must be labelled in both its title and body")
+    tester = latest(state, "tester")
+    summary = json.loads((Path(tester["evidence"]) / "summary.json").read_text(encoding="utf-8"))
+    if proposal["head_sha"] != summary.get("revision"):
+        raise ValueError("PR head must match the verified revision")
+    validate_delivery_diff(root, proposal["base_sha"], proposal["head_sha"], summary)
+    scan_path = Path(proposal["scan_report"]).resolve()
+    if scan_path.is_relative_to(Path(root).resolve()):
+        raise ValueError("Scan report must stay in the external run directory")
+    scan = json.loads(scan_path.read_text(encoding="utf-8"))
+    if (not isinstance(scan, dict) or scan.get("status") != "passed"
+            or scan.get("base_sha") != proposal["base_sha"] or scan.get("head_sha") != proposal["head_sha"]
+            or not isinstance(scan.get("evidence"), str) or not scan["evidence"].strip()
+            or not isinstance(scan.get("evidence_sha256"), str)):
+        raise ValueError("Delivery needs a passing exact-diff secrets scan and its evidence")
+    evidence_path = Path(scan["evidence"]).resolve()
+    if (evidence_path.is_relative_to(Path(root).resolve()) or not evidence_path.is_file()
+            or not evidence_path.stat().st_size or digest(evidence_path) != scan["evidence_sha256"]):
+        raise ValueError("Scan evidence must be an unchanged, nonempty external file")
+    entry = {
+        "id": len(deliveries) + 1, "status": "authorized", "verdict": verdict,
+        "decision_ref": decision_ref, "authorized_at": datetime.now(timezone.utc).isoformat(),
+        "review_attempt_id": latest(state, "reviewer")["id"],
+        "proposal": str(proposal_path), "inputs": hashes([proposal_path, scan_path, evidence_path]),
+    }
+    deliveries.append(entry)
+    return entry
+
+
+def finish_delivery(state, result_path, *, failure=None, root=ROOT):
+    entries = state.get("deliveries", [])
+    if not entries or entries[-1]["status"] not in ("authorized", "recorded"):
+        raise ValueError("Delivery has no authorized attempt")
+    entry = entries[-1]
+    if failure:
+        if entry["status"] != "authorized" or not failure.strip():
+            raise ValueError("Delivery failure needs an explicit reason")
+        entry.update(status="failed", reason=failure, finished_at=datetime.now(timezone.utc).isoformat())
+        return entry
+    if (hashes(entry["inputs"]) != entry["inputs"] or hashes(entry.get("outputs", {})) != entry.get("outputs", {})
+            or delivery_review(state, root) != entry["verdict"]):
+        raise ValueError("Delivery approval or reviewed evidence changed")
+    if latest(state, "reviewer")["id"] != entry["review_attempt_id"]:
+        raise ValueError("Review changed after delivery approval")
+    result_path = Path(result_path).resolve()
+    if result_path.is_relative_to(Path(root).resolve()) or str(result_path) in entry.get("outputs", {}):
+        raise ValueError("Delivery result must stay in the external run directory")
+    result = json.loads(result_path.read_text(encoding="utf-8"))
+    proposal = json.loads(Path(entry["proposal"]).read_text(encoding="utf-8"))
+    if (not isinstance(result, dict) or result.get("repository") != proposal["repository"]
+            or any(result.get(name) != proposal[name] for name in ("base", "head", "title", "body"))
+            or result.get("base_sha") != proposal["base_sha"] or result.get("head_sha") != proposal["head_sha"]
+            or result.get("draft") is not True
+            or not isinstance(result.get("pr_url"), str)
+            or not re.fullmatch(r"https://github\.com/" + re.escape(proposal["repository"]) + r"/pull/[1-9]\d*",
+                                result["pr_url"])
+            or result.get("github_checks") not in ("pending", "passed", "failed")
+            or result.get("review") not in ("not-submitted", "submitted")
+            or (result.get("review") == "submitted"
+                and (not isinstance(result.get("review_approval_ref"), str)
+                     or not result["review_approval_ref"].strip()
+                     or result.get("review_verdict") not in ("Ship", "No-Ship")
+                     or not isinstance(result.get("review_url"), str)
+                     or not re.fullmatch(re.escape(result["pr_url"]) + r"#pullrequestreview-[1-9]\d*",
+                                         result["review_url"])))):
+        raise ValueError("Delivery result must identify the actual draft, checks and review approval")
+    if not isinstance(result.get("readback"), str) or not result["readback"].strip():
+        raise ValueError("Delivery result needs GitHub readback evidence")
+    readback = Path(result["readback"]).resolve()
+    if (readback.is_relative_to(Path(root).resolve()) or not readback.is_file()
+            or not readback.stat().st_size or result.get("readback_sha256") != digest(readback)):
+        raise ValueError("GitHub readback must be an unchanged, nonempty external file")
+    entry.setdefault("outputs", {}).update(hashes([result_path, readback]))
+    entry.setdefault("results", []).append(str(result_path))
+    entry.update(status="recorded", finished_at=datetime.now(timezone.utc).isoformat())
+    return entry
 
 
 def reopen(state, stage, reason):
@@ -618,6 +836,14 @@ def main():
     publish.add_argument("--run-id", required=True)
     publish.add_argument("--decision-ref", help="Optional; must match the completion approval reference")
     publish.add_argument("--memory-outcome", required=True, choices=("written", "no-eligible-decisions"))
+    delivery = commands.add_parser("delivery-authorize")
+    delivery.add_argument("--state", required=True, type=Path)
+    delivery.add_argument("--proposal", required=True, type=Path)
+    delivery.add_argument("--decision-ref", required=True)
+    delivery_result = commands.add_parser("delivery-record")
+    delivery_result.add_argument("--state", required=True, type=Path)
+    delivery_result.add_argument("--result", type=Path)
+    delivery_result.add_argument("--failure")
     for action in ("begin", "finish", "approve", "recover", "reopen"):
         command = commands.add_parser(action)
         command.add_argument("--state", required=True, type=Path)
@@ -663,6 +889,16 @@ def main():
             result = recover(load_state(args.state))
         elif args.action == "finalize":
             result = finalize(args.state, args.run_id, args.decision_ref, args.memory_outcome)
+        elif args.action in ("delivery-authorize", "delivery-record"):
+            with updating(args.state) as state:
+                if args.action == "delivery-authorize":
+                    entry = authorize_delivery(state, args.proposal, args.decision_ref)
+                else:
+                    if (args.result is None) == (args.failure is None):
+                        raise ValueError("Supply exactly one delivery result or failure")
+                    entry = finish_delivery(state, args.result, failure=args.failure)
+            result = {"stage": "delivery", "attempt_id": entry["id"], "status": entry["status"],
+                      "verdict": entry["verdict"]}
         else:
             with updating(args.state) as state:
                 if args.action == "begin":

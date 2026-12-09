@@ -40,6 +40,12 @@ and preserves original file bytes. The manifest records hashes, source
 paths, tested revision/snapshot identity, memory outcome, publication time
 and the reused completion-approval reference.
 
+New controlled runs record the approved GitHub delivery attempt in live
+`state.json` before memory writes and finalization. Its proposal, scan output
+and GitHub readbacks stay external; the archived state retains their hashes
+and references, not the files. A separately authorized No-Ship draft leaves
+the run incomplete and is never archived as a completed Ship run.
+
 Initialization runs preflight automatically. Blocked/in-progress runs retain
 their external state and reports for recovery and are not published as
 completed archives. Earlier preflight reports are never overwritten.

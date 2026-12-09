@@ -19,6 +19,10 @@ Do not invoke workers on a missing, blocked or stale report; refresh real
 host evidence and run `controls preflight` once after remediation/resumption.
 Never fabricate native-hook events or tool availability to pass the gate.
 Use three normal human gates: specification, design and combined completion.
+After completion, record separately authorized draft-PR delivery and the
+GitHub review/check results before memory writes and finalization. A No-Ship
+review can take the explicit draft-only exception in the orchestration; failed
+tests and unresolved security findings still stop delivery.
 The completion approval covers the exact proposed memory plan and archive
 contents/run ID; execute those unchanged without separate memory/publication
 approval pauses. Changed scope/content or failed safety checks requires a new

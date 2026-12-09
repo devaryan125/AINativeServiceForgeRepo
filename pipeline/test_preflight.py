@@ -61,7 +61,8 @@ class PreflightTest(unittest.TestCase):
         self.config_path = self.directory / "preflight-config.json"
         self.state_path = self.directory / "run" / "state.json"
         self.spec = self.root / "feature-9.md"
-        self.state = controls.initialize_state(self.state_path, self.spec, self.root / "design.md", root=self.root)
+        self.state = controls.initialize_state(self.state_path, self.spec, self.root / "design.md", root=self.root,
+                                               require_delivery=False)
         tools = patch("pipeline.preflight.tools", return_value={"fixture": "available"})
         tools.start()
         self.addCleanup(tools.stop)
@@ -90,6 +91,19 @@ class PreflightTest(unittest.TestCase):
         controls.finish(self.state, "ba", root=self.root)
         self.assertEqual("spec-approval", controls.recover(self.state, self.root)["next_stage"])
         self.assertTrue(self.fact.exists())
+
+    def test_delivery_run_requires_c3_in_preflight_before_workers(self):
+        self.state["delivery_required"] = True
+        result, report = self.run_gate()
+        self.assertEqual("blocked", result["preflight"])
+        self.assertEqual("blocked", next(item["status"] for item in report["checks"] if item["id"] == "c3"))
+        with self.assertRaises(ValueError):
+            controls.begin(self.state, "ba", root=self.root)
+        self.config["integrations"]["c3"] = {
+            "required": True, "status": "available", "tools": ["fixture.github"],
+            "evidence": "Synthetic tool discovery."}
+        result, _ = self.run_gate()
+        self.assertEqual("passed", result["preflight"])
 
     def test_missing_memory_blocks_and_fixing_it_preserves_reports_without_consuming_worker_attempts(self):
         self.config["memory"]["required_ids"] = ["missing-mandatory"]
