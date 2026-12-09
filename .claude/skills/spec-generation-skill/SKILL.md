@@ -40,7 +40,7 @@ Anytime a "develop this feature" instruction arrives with only a one-line intent
 | <measurable outcome> | <how it is calculated> | <justified threshold or TBD> | <test, observable behavior, or existing telemetry> |
 
 ## Artifacts this feature touches
-<filled in later, by the developer and tester agents>
+<initially empty; later changed paths are recorded in the handoff record>
 ```
 
 ## How to fill in "Depends on" correctly

@@ -4,7 +4,26 @@ Read `AGENTS.md` at the repo root first — it is the tool-agnostic entry point 
 
 ## The pipeline
 
-Any "develop this feature: `<intent>`" request must go through `pipeline/orchestration.md` (BA → human spec approval → Developer → Tester → human completion review). Do not jump straight to writing code for a new feature.
+Any "develop this feature: `<intent>`" request must go through
+`pipeline/orchestration.md`. In a supported VS Code Copilot session, act as
+the orchestrator described there and coordinate the existing agents and human
+gates. Do not jump straight to writing code or claim agent invocation merely
+because these instructions exist.
+The orchestrator performs the required BA/Developer memory retrievals and
+approval-gated decision writes described there; do not skip them silently.
+Use `python -m pipeline.controls` for preflight wiring, recorded stage
+attempts, explicit human-approval receipts and recovery. It is not a runner
+and never authorizes or invokes an agent itself.
+Initialize with `--preflight-config` to run the automatic readiness gate.
+Do not invoke workers on a missing, blocked or stale report; refresh real
+host evidence and run `controls preflight` once after remediation/resumption.
+Never fabricate native-hook events or tool availability to pass the gate.
+Use three normal human gates: specification, design and combined completion.
+The completion approval covers the exact proposed memory plan and archive
+contents/run ID; execute those unchanged without separate memory/publication
+approval pauses. Changed scope/content or failed safety checks requires a new
+human decision. Use `finalize` to publish under `pipeline/runs/`. Keep live
+checkpoints external and never overwrite an archived run.
 
 ## Review standard
 

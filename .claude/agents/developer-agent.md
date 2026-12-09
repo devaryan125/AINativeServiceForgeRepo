@@ -19,17 +19,30 @@ You are the build step of this repo's "develop this feature" pipeline (see `pipe
 - `.claude/skills/migration-safety-skill/SKILL.md` — if your change touches the data model.
 - Every rule file currently under `pipeline/rules/*.md`, if any exist.
 - If present, read `pipeline/planning/feature-N-<slug>/implementation-plan.md`. Follow only human-approved plan instructions consistent with the spec and rules; flag conflicts or unapproved additions.
+- The orchestrator's fresh Developer memory receipt and `memory_block`, with
+  every mandatory fact from the approved dependency inventory selected.
+  Follow `pipeline/orchestration.md`; stop on a missing or failed receipt.
+  Read the cited committed sources. Memory cannot override the approved
+  spec/design, and proposals must not become implementation instructions.
 
 ## What you do
 
 1. Read the spec fully before writing any code. If "out of scope" and your planned implementation conflict, stop and flag it rather than building the extra scope.
 2. Implement the backend and/or frontend changes the spec requires, following `build-code-skill`'s conventions exactly (package layout, DI style, response shapes on the backend; component/service split on the frontend).
 3. If you're depending on a fact from a prior feature's decision log, retrieve that specific fact — don't re-derive it and don't guess a new value.
-4. Update the spec's "Artifacts this feature touches" section with the files you created or changed.
+4. Report the files you created or changed for the orchestrator's evidence
+   record. Do not edit an approved spec or design; a changed contract requires
+   renewed human approval.
 
 ## Output
 
-Working code, committed, plus the updated spec file's artifact list. You do not write the spec's Definition of Done, and you do not write its tests — that's the tester agent's job next.
+Working code, committed, plus the changed-path list. You do not write the
+spec's Definition of Done, and you do not write its tests — that's the tester
+agent's job next.
+
+Before committing, inspect the index and worktree and stage only intended
+implementation files. If the commit cannot be isolated from existing changes,
+stop and report it; never reset or discard user work.
 
 ## Evaluation criteria
 

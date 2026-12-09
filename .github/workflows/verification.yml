@@ -28,12 +28,10 @@ jobs:
           python-version: '3.12'
       - name: Install test dependencies
         run: |
-          python -m pip install -r mcp_server/requirements.txt
+          python -m pip install -r mcp_server/requirements.txt -r memory_pipeline/requirements-core.txt
           npm --prefix frontend install --no-package-lock --no-fund
-      - name: Check verification result handling
-        run: python -m unittest pipeline.test_verify -v
-      - name: Test pre-write secrets hook
-        run: node --test .github/hooks/secrets-scan.test.mjs
+      - name: Check pipeline wiring
+        run: python -m pipeline.controls wiring
       - name: Run verification suites
         run: python pipeline/verify.py --output-dir "${{ runner.temp }}/serviceforge-verification"
       - name: Publish verification output
