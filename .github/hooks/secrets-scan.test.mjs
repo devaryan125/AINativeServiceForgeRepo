@@ -57,3 +57,24 @@ test("hook records only metadata and returns a deny decision for a fake token", 
     rmSync(evidenceDir, { recursive: true, force: true });
   }
 });
+
+test("hook command allows a clean canary and denies malformed input", () => {
+  const evidenceDir = mkdtempSync(join(tmpdir(), "serviceforge-c2-canary-"));
+  const script = fileURLToPath(new URL("./secrets-scan.mjs", import.meta.url));
+  try {
+    const options = { encoding: "utf8", env: { ...process.env, C2_HOOK_EVIDENCE_DIR: evidenceDir } };
+    const allowed = spawnSync(process.execPath, [script], {
+      ...options, input: JSON.stringify({ toolName: "create", toolArgs: { content: "clean canary" } })
+    });
+    assert.equal(allowed.status, 0);
+    assert.deepEqual(JSON.parse(allowed.stdout), {});
+    assert.ok(readFileSync(join(evidenceDir, "events.jsonl"), "utf8").includes('"decision":"no-objection"'));
+
+    const malformed = spawnSync(process.execPath, [script], { ...options, input: "{" });
+    assert.equal(malformed.status, 1);
+    assert.equal(JSON.parse(malformed.stdout).permissionDecision, "deny");
+    assert.ok(malformed.stderr.includes("could not inspect"));
+  } finally {
+    rmSync(evidenceDir, { recursive: true, force: true });
+  }
+});

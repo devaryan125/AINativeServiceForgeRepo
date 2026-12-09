@@ -159,11 +159,12 @@ class WriteHook:
         self._slots = BoundedSemaphore(queue_size)
         self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="memory-writer")
 
-    def submit(self, candidate: Candidate) -> Future:
+    def submit(self, candidate: Candidate, *, source_revision: str | None = None,
+               approval_ref: str | None = None) -> Future:
         if not self._slots.acquire(blocking=False):
             raise MemoryError("memory write queue is full")
         try:
-            future = self._executor.submit(self._write, candidate)
+            future = self._executor.submit(self._write, candidate, source_revision, approval_ref)
         except RuntimeError:
             self._slots.release()
             raise
@@ -177,7 +178,8 @@ class WriteHook:
             if error is not None:
                 LOGGER.error("memory write failed: %s", error)
 
-    def _write(self, candidate: Candidate) -> str:
+    def _write(self, candidate: Candidate, source_revision: str | None = None,
+               approval_ref: str | None = None) -> str:
         digest = _candidate_valid(candidate, self.root)
         records = self.store.load()
         scope = asdict(self.namespace)
@@ -193,6 +195,10 @@ class WriteHook:
         record["namespace"] = scope
         record["source_hash"] = digest
         record["timestamp"] = datetime.now(timezone.utc).isoformat()
+        if source_revision is not None:
+            record["source_revision"] = source_revision
+        if approval_ref is not None:
+            record["approval_ref"] = approval_ref
         record["embedding_model"] = self.embedder.model_id if candidate.kind == "episodic" else None
         record["embedding"] = self.embedder.embed(candidate.fact) if candidate.kind == "episodic" else None
         records.append(record)
@@ -244,9 +250,13 @@ def retrieve(
             required = record["id"] in required_ids
             if not (matches or required):
                 continue
-            _, digest = _source(root, record["source_path"])
+            contents, digest = _source(root, record["source_path"])
             if digest != record["source_hash"]:
                 raise MemoryError(f"source changed: {record['source_path']}")
+            if (not record["fact"].strip() or "\n" in record["fact"] or len(record["fact"]) > 500
+                    or record["fact"] not in contents
+                    or SENSITIVE.search(record["fact"]) or SENSITIVE.search(record["source_path"])):
+                raise MemoryError("memory fact is not a sanitized source excerpt")
             if record["kind"] == "episodic" and not required:
                 episodes.append(record)
             elif matches or required:

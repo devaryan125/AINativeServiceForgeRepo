@@ -35,6 +35,22 @@ For a VS Code workspace, the following configuration can be pasted into `.vscode
 
 This configuration uses the Windows virtual environment layout; macOS and Linux users must configure their host with the virtual environment's `bin/python` instead. Hosts using the portable `mcpServers` format need their own compatible configuration. The URL must be a local HTTP(S) origin. The host starts the server; do not launch a separate HTTP MCP listener.
 
+## Pipeline readiness
+
+The host manages the stdio MCP process, not the Spring Boot backend. Pipeline
+preflight does not start or restart either service. If live MCP is required,
+preflight checks declared host tools and makes a read-only
+`GET /api/dispatch/policy` against `SERVICEFORGE_BASE_URL` (default
+`http://localhost:8080`). It requires HTTP 200 and the valid 45-minute policy,
+rejects redirects, and has a six-second overall async deadline. Worker entry
+rechecks backend readiness; a stopped backend blocks without consuming an attempt.
+Explicitly not-applicable live MCP skips the probe.
+
+Use the same origin in the pipeline environment and the host configuration.
+This HTTP check does not prove that the IDE's MCP session works. Tester still
+checks the real temporary stdio MCP process against the running backend, without
+reserving stock. See [the preflight contract](../pipeline/orchestration.md#automatic-preflight-gate).
+
 ## Example review
 
 1. Attach `serviceforge://catalog/parts` and `serviceforge://session/dispatch-brief`. The brief contains scheduled jobs overlapping 12:00–18:00 today, assignments, and reservations; it fails explicitly rather than exceeding 2 KB. The host and backend should use the same local time zone.
