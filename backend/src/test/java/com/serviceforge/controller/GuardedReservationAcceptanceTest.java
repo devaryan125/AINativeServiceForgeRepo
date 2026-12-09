@@ -3,6 +3,7 @@ package com.serviceforge.controller;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.serviceforge.data.MockDataStore;
+import com.serviceforge.dto.BatchReservationRequest;
 import com.serviceforge.model.JobStatus;
 import com.serviceforge.service.CriticUnavailableException;
 import com.serviceforge.service.LocalReservationCritic;
@@ -17,7 +18,9 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -97,6 +100,22 @@ class GuardedReservationAcceptanceTest {
         assertEquals(quantity, response.path("reservedQuantity").asInt(-1));
         assertEquals(0, response.path("unfilledQuantity").asInt(-1));
         assertEquals("RESERVED", response.path("outcome").asText());
+    }
+
+    @Test
+    void batchRequestSnapshotsCallerOwnedItems() {
+        var original = new BatchReservationRequest.Item(101L, BigDecimal.valueOf(2));
+        var replacement = new BatchReservationRequest.Item(102L, BigDecimal.ONE);
+        var items = new ArrayList<>(List.of(original));
+        var request = new BatchReservationRequest(1L, items, null);
+
+        items.set(0, replacement);
+        Fixture f = new Fixture(new LocalReservationCritic());
+        var result = f.store.reserveBatch("snapshot", request);
+        assertEquals(101L, result.get(0).partId());
+        assertEquals(2, f.store.getStock(101L).reserved());
+        assertEquals(0, f.store.getStock(102L).reserved());
+        assertThrows(UnsupportedOperationException.class, () -> request.items().set(0, replacement));
     }
 
     @Test
