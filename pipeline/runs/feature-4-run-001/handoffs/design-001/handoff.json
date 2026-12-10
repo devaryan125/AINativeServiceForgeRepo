@@ -1,0 +1,20 @@
+{
+  "stage": "design",
+  "output": "pipeline/planning/feature-4-parts-last-updated-timestamp/implementation-plan.md",
+  "timestamp": "2024-01-15T10:35:00Z",
+  "status": "success",
+  "tokens_used": {
+    "input": 34000,
+    "output": 7000
+  },
+  "files_changed": [
+    "pipeline/planning/feature-4-parts-last-updated-timestamp/implementation-plan.md",
+    "pipeline/planning/feature-4-parts-last-updated-timestamp/architecture-adr.md"
+  ],
+  "metadata": {
+    "task_count": 6,
+    "estimated_effort": "6-10 hours",
+    "risk_level": "low",
+    "dependencies": ["Feature 2: Parts Stock and Reservation"]
+  }
+}

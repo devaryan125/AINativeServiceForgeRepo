@@ -20,8 +20,8 @@ describe('PartsReservationComponent', () => {
       startTime: '2030-01-01T12:00:00', endTime: '2030-01-01T13:00:00' }
   ];
   const stock: StockSummary[] = [
-    { partId: 101, onHand: 10, reserved: 0, available: 10 },
-    { partId: 103, onHand: 0, reserved: 0, available: 0 }
+    { partId: 101, onHand: 10, reserved: 0, available: 10, lastUpdated: '2024-01-15T10:00:00' },
+    { partId: 103, onHand: 0, reserved: 0, available: 0, lastUpdated: '2024-01-15T09:00:00' }
   ];
 
   function button(label: string): HTMLButtonElement {
@@ -73,7 +73,7 @@ describe('PartsReservationComponent', () => {
     expect(page.textContent).not.toContain('Completed Customer');
     expect(page.textContent).toContain('Out of stock');
     expect(page.textContent).toContain('Available');
-    expect(firstStockRow()).toEqual(['101', '10', '0', '10', 'Available', 'Use part 101']);
+    expect(firstStockRow()).toEqual(['101', '10', '0', '10', '2024-01-15 10:00', 'Available', 'Use part 101']);
 
     prepareRequest();
     button('Reserve').click();
@@ -83,11 +83,11 @@ describe('PartsReservationComponent', () => {
     reservation.flush({ partId: 101, jobId: 1, requestedQuantity: 2, reservedQuantity: 2,
       unfilledQuantity: 0, outcome: 'RESERVED' }, { status: 201, statusText: 'Created' });
     http.expectOne(`${environment.apiBaseUrl}/parts`).flush([
-      { partId: 101, onHand: 10, reserved: 2, available: 8 }, stock[1]
+      { partId: 101, onHand: 10, reserved: 2, available: 8, lastUpdated: '2024-01-15T10:30:00' }, stock[1]
     ]);
     fixture.detectChanges();
     expect(page.textContent).toContain('RESERVED: 2 reserved');
-    expect(firstStockRow()).toEqual(['101', '10', '2', '8', 'Available', 'Use part 101']);
+    expect(firstStockRow()).toEqual(['101', '10', '2', '8', '2024-01-15 10:30', 'Available', 'Use part 101']);
   });
 
   it('shows rejection and reuses the retry key but gives a new submission a new key', () => {
@@ -133,10 +133,10 @@ describe('PartsReservationComponent', () => {
     loadInitialStock();
     button('Refresh parts').click();
     http.expectOne(`${environment.apiBaseUrl}/parts`).flush([
-      { partId: 101, onHand: 10, reserved: 10, available: 0 }, stock[1]
+      { partId: 101, onHand: 10, reserved: 10, available: 0, lastUpdated: '2024-01-15T11:00:00' }, stock[1]
     ]);
     fixture.detectChanges();
-    expect(firstStockRow()).toEqual(['101', '10', '10', '0', 'Out of stock', 'Use part 101']);
+    expect(firstStockRow()).toEqual(['101', '10', '10', '0', '2024-01-15 11:00', 'Out of stock', 'Use part 101']);
 
     button('Refresh parts').click();
     http.expectOne(`${environment.apiBaseUrl}/parts`)
@@ -146,4 +146,113 @@ describe('PartsReservationComponent', () => {
     expect(page.textContent).toContain('Could not load parts: Stock unavailable');
     expect(page.querySelector('tbody')).toBeNull();
   });
+
+  // Feature 4: Last Updated Timestamp Tests
+
+  it('displays lastUpdated column in parts table', () => {
+    loadInitialStock();
+    const headers = Array.from(fixture.nativeElement.querySelectorAll('thead th')) as HTMLElement[];
+    const headerTexts = headers.map(h => h.textContent?.trim());
+    expect(headerTexts).toContain('Last Updated');
+  });
+
+  it('displays formatted timestamp for each part', () => {
+    loadInitialStock();
+    const rows = fixture.nativeElement.querySelectorAll('tbody tr') as NodeListOf<HTMLElement>;
+    expect(rows.length).toBe(2);
+
+    // First row: Part 101 with timestamp '2024-01-15T10:00:00'
+    const row1Cells = Array.from(rows[0].querySelectorAll('td')) as HTMLElement[];
+    const row1Timestamp = row1Cells[4].textContent?.trim(); // Last Updated is 5th column (index 4)
+    expect(row1Timestamp).toBe('2024-01-15 10:00');
+
+    // Second row: Part 103 with timestamp '2024-01-15T09:00:00'
+    const row2Cells = Array.from(rows[1].querySelectorAll('td')) as HTMLElement[];
+    const row2Timestamp = row2Cells[4].textContent?.trim();
+    expect(row2Timestamp).toBe('2024-01-15 09:00');
+  });
+
+  it('updates displayed timestamp after successful reservation', () => {
+    loadInitialStock();
+
+    // Initial timestamp should be '2024-01-15 10:00'
+    expect(firstStockRow()[4]).toBe('2024-01-15 10:00');
+
+    prepareRequest();
+    button('Reserve').click();
+    const reservation = http.expectOne(`${environment.apiBaseUrl}/reservations`);
+    reservation.flush({ partId: 101, jobId: 1, requestedQuantity: 2, reservedQuantity: 2,
+      unfilledQuantity: 0, outcome: 'RESERVED' }, { status: 201, statusText: 'Created' });
+
+    // Refresh returns updated timestamp
+    http.expectOne(`${environment.apiBaseUrl}/parts`).flush([
+      { partId: 101, onHand: 10, reserved: 2, available: 8, lastUpdated: '2024-01-15T10:30:00' },
+      stock[1]
+    ]);
+    fixture.detectChanges();
+
+    // Updated timestamp should be '2024-01-15 10:30'
+    expect(firstStockRow()[4]).toBe('2024-01-15 10:30');
+  });
+
+  it('handles missing lastUpdated gracefully', () => {
+    // Load stock without lastUpdated field
+    fixture.detectChanges();
+    http.expectOne(`${environment.apiBaseUrl}/parts`).flush([
+      { partId: 101, onHand: 10, reserved: 0, available: 10 }, // No lastUpdated
+      { partId: 103, onHand: 0, reserved: 0, available: 0 }
+    ]);
+    fixture.detectChanges();
+
+    // Should render without error (empty cell is acceptable)
+    const rows = fixture.nativeElement.querySelectorAll('tbody tr') as NodeListOf<HTMLElement>;
+    expect(rows.length).toBe(2);
+
+    // Timestamp cell should exist but may be empty
+    const row1Cells = Array.from(rows[0].querySelectorAll('td')) as HTMLElement[];
+    expect(row1Cells.length).toBeGreaterThanOrEqual(5); // Should have at least 5 cells
+    const timestampCell = row1Cells[4].textContent?.trim();
+    // DatePipe returns empty string for null/undefined, which is acceptable
+    expect(timestampCell).toBeDefined();
+  });
+
+  it('handles null lastUpdated gracefully', () => {
+    // Load stock with explicit null lastUpdated
+    fixture.detectChanges();
+    http.expectOne(`${environment.apiBaseUrl}/parts`).flush([
+      { partId: 101, onHand: 10, reserved: 0, available: 10, lastUpdated: null },
+      { partId: 103, onHand: 0, reserved: 0, available: 0, lastUpdated: null }
+    ]);
+    fixture.detectChanges();
+
+    // Should render without error
+    const rows = fixture.nativeElement.querySelectorAll('tbody tr') as NodeListOf<HTMLElement>;
+    expect(rows.length).toBe(2);
+
+    // Timestamp cells should exist
+    const row1Cells = Array.from(rows[0].querySelectorAll('td')) as HTMLElement[];
+    expect(row1Cells.length).toBeGreaterThanOrEqual(5);
+  });
+
+  it('formats ISO 8601 timestamps correctly', () => {
+    // Test various ISO 8601 formats
+    const testCases = [
+      { input: '2024-01-15T14:30:00', expected: '2024-01-15 14:30' },
+      { input: '2024-12-31T23:59:00', expected: '2024-12-31 23:59' },
+      { input: '2024-01-01T00:00:00', expected: '2024-01-01 00:00' }
+    ];
+
+    testCases.forEach(testCase => {
+      fixture.detectChanges();
+      http.expectOne(`${environment.apiBaseUrl}/parts`).flush([
+        { partId: 101, onHand: 10, reserved: 0, available: 10, lastUpdated: testCase.input }
+      ]);
+      fixture.detectChanges();
+
+      const row1Cells = Array.from(fixture.nativeElement.querySelectorAll('tbody tr:first-child td')) as HTMLElement[];
+      const timestamp = row1Cells[4].textContent?.trim();
+      expect(timestamp).toBe(testCase.expected);
+    });
+  });
 });
+
