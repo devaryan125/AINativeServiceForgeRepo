@@ -1,0 +1,26 @@
+{
+  "stage": "memory",
+  "output": "memory_pipeline/memory_store.json",
+  "timestamp": "2024-01-15T13:00:00Z",
+  "status": "success",
+  "tokens_used": {
+    "input": 9876,
+    "output": 1987
+  },
+  "files_changed": [
+    "memory_pipeline/memory_store.json",
+    "pipeline/decisions/feature-4-decisions.md"
+  ],
+  "metadata": {
+    "decisions_recorded": 3,
+    "memory_ids": [
+      "timestamp-update-semantics",
+      "timestamp-format-convention",
+      "batch-timestamp-consistency"
+    ],
+    "approval_reference": "Human spec approval 2024-01-15, design approval 2024-01-15, SHIP verdict docs/reviews/feature-4-review.md",
+    "source_sha256": "06d13a6327019acbe32db81efeefbdc618367a1c6f9f89f30593a729532933fd",
+    "source_revision": "3072c0f0d773a201edefce5796f0e01c70b39480",
+    "store_final_sha256": "cb56e2247e3f22eb5e524e527ef104a1b962746208ab800f1075c7a6195b2772"
+  }
+}

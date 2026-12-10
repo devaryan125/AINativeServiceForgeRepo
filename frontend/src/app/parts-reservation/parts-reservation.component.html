@@ -9,7 +9,7 @@
   <div class="stock-table" *ngIf="parts.length > 0">
     <table>
       <thead>
-        <tr><th>Part ID</th><th>On hand</th><th>Reserved</th><th>Available</th><th>Status</th><th></th></tr>
+        <tr><th>Part ID</th><th>On hand</th><th>Reserved</th><th>Available</th><th>Last Updated</th><th>Status</th><th></th></tr>
       </thead>
       <tbody>
         <tr *ngFor="let part of parts">
@@ -17,6 +17,7 @@
           <td>{{ part.onHand }}</td>
           <td>{{ part.reserved }}</td>
           <td>{{ part.available }}</td>
+          <td>{{ part.lastUpdated | date:'yyyy-MM-dd HH:mm' }}</td>
           <td>{{ part.available > 0 ? 'Available' : 'Out of stock' }}</td>
           <td><button type="button" (click)="selectPart(part.partId)">Use part {{ part.partId }}</button></td>
         </tr>

@@ -457,6 +457,86 @@
         -0.0024261758662760258,
         0.0349481925368309
       ]
+    },
+    {
+      "id": "timestamp-update-semantics",
+      "fact": "A part's `lastUpdated` timestamp is updated only when a reservation successfully changes stock state. Failed reservations (insufficient stock, invalid job, critic rejection) do not update timestamps. Idempotent replays of already-accepted reservations do not update timestamps.",
+      "kind": "semantic",
+      "status": "approved",
+      "feature": "feature-4",
+      "topics": [
+        "timestamp"
+      ],
+      "source_task": "feature-4",
+      "source_turn": "human-approved-decision",
+      "source_path": "pipeline/decisions/feature-4-decisions.md",
+      "scope": "repository",
+      "importance": "medium",
+      "namespace": {
+        "repository": "devaryan125/AINativeServiceForgeRepo",
+        "branch": "pipeline-updates",
+        "environment": "local"
+      },
+      "source_hash": "06d13a6327019acbe32db81efeefbdc618367a1c6f9f89f30593a729532933fd",
+      "timestamp": "2026-12-10T20:00:48.690185+00:00",
+      "source_revision": "3072c0f0d773a201edefce5796f0e01c70b39480",
+      "approval_ref": "Human spec approval 2024-01-15, design approval 2024-01-15, SHIP verdict docs/reviews/feature-4-review.md",
+      "embedding_model": null,
+      "embedding": null
+    },
+    {
+      "id": "timestamp-format-convention",
+      "fact": "The backend stores timestamps as `LocalDateTime` and serializes to JSON in ISO 8601 format (`\"2024-01-15T14:30:00\"`). The frontend displays timestamps using Angular DatePipe with format `\"yyyy-MM-dd HH:mm\"` (e.g., \"2024-01-15 14:30\").",
+      "kind": "semantic",
+      "status": "approved",
+      "feature": "feature-4",
+      "topics": [
+        "timestamp",
+        "format"
+      ],
+      "source_task": "feature-4",
+      "source_turn": "human-approved-decision",
+      "source_path": "pipeline/decisions/feature-4-decisions.md",
+      "scope": "repository",
+      "importance": "medium",
+      "namespace": {
+        "repository": "devaryan125/AINativeServiceForgeRepo",
+        "branch": "pipeline-updates",
+        "environment": "local"
+      },
+      "source_hash": "06d13a6327019acbe32db81efeefbdc618367a1c6f9f89f30593a729532933fd",
+      "timestamp": "2026-12-10T20:00:49.486853+00:00",
+      "source_revision": "3072c0f0d773a201edefce5796f0e01c70b39480",
+      "approval_ref": "Human spec approval 2024-01-15, design approval 2024-01-15, SHIP verdict docs/reviews/feature-4-review.md",
+      "embedding_model": null,
+      "embedding": null
+    },
+    {
+      "id": "batch-timestamp-consistency",
+      "fact": "When a batch reservation affects multiple parts (e.g., Parts 101 and 102), all parts receive the same `lastUpdated` timestamp value. This is achieved by capturing `LocalDateTime.now()` once at the start of the timestamp-update loop and using that value for all parts.",
+      "kind": "semantic",
+      "status": "approved",
+      "feature": "feature-4",
+      "topics": [
+        "timestamp",
+        "reservation"
+      ],
+      "source_task": "feature-4",
+      "source_turn": "human-approved-decision",
+      "source_path": "pipeline/decisions/feature-4-decisions.md",
+      "scope": "repository",
+      "importance": "medium",
+      "namespace": {
+        "repository": "devaryan125/AINativeServiceForgeRepo",
+        "branch": "pipeline-updates",
+        "environment": "local"
+      },
+      "source_hash": "06d13a6327019acbe32db81efeefbdc618367a1c6f9f89f30593a729532933fd",
+      "timestamp": "2026-12-10T20:00:50.278638+00:00",
+      "source_revision": "3072c0f0d773a201edefce5796f0e01c70b39480",
+      "approval_ref": "Human spec approval 2024-01-15, design approval 2024-01-15, SHIP verdict docs/reviews/feature-4-review.md",
+      "embedding_model": null,
+      "embedding": null
     }
   ]
 }

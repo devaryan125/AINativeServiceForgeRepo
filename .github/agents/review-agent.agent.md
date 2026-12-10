@@ -76,3 +76,25 @@ supplements, not replaces, individual checklist findings and any historical
 Feature 2/C1 profile. Examine whether mapped tests actually assert each
 requirement; the deterministic membership check does not establish that.
 Return the report unchanged to the orchestrator; never edit checkpoint state.
+
+## Token Usage Reporting
+
+If your agent interface provides token usage information, report it in your handoff:
+
+```json
+{
+  "stage": "reviewer",
+  "output": "docs/reviews/feature-N-review.md",
+  "tokens_used": {
+    "input": 145678,
+    "output": 14234
+  },
+  "timestamp": "2024-01-15T12:50:00Z",
+  "verdict": "ship",
+  "status": "success"
+}
+```
+
+Write this to the handoff path provided by the orchestrator. Token reporting
+enables budget tracking and cost optimization. If token counts are not available
+from your agent interface, the orchestrator will estimate them.

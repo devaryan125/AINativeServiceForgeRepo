@@ -421,4 +421,180 @@ class PartsReservationAcceptanceTest {
         error(http.perform(get("/api/parts/{id}/stock", 99999)).andReturn(), 404);
         assertEquals(before, stock(101));
     }
+
+    // Feature 4: Last Updated Timestamp Tests
+
+    @Test
+    void allPartsHaveLastUpdatedTimestampAfterSeed() throws Exception {
+        MvcResult result = http.perform(get("/api/parts")).andReturn();
+        assertEquals(200, result.getResponse().getStatus());
+        JsonNode parts = body(result);
+
+        // All 3 parts should have lastUpdated timestamps
+        for (int i = 0; i < 3; i++) {
+            JsonNode part = parts.get(i);
+            assertTrue(part.has("lastUpdated"), "Part " + part.path("partId").asLong() + " missing lastUpdated");
+            String timestamp = part.path("lastUpdated").asText();
+            assertFalse(timestamp.isBlank(), "Part " + part.path("partId").asLong() + " has blank lastUpdated");
+            // Verify ISO 8601 format (basic validation)
+            assertTrue(timestamp.matches("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}.*"),
+                    "Timestamp not in ISO 8601 format: " + timestamp);
+        }
+    }
+
+    @Test
+    void lastUpdatedIsUpdatedAfterSuccessfulReservation() throws Exception {
+        // Get initial timestamp
+        JsonNode before = stock(101);
+        String timestampBefore = before.path("lastUpdated").asText();
+        assertFalse(timestampBefore.isBlank(), "Initial timestamp should not be blank");
+
+        // Wait a moment to ensure timestamp difference
+        Thread.sleep(1100);
+
+        // Create reservation
+        success(reserve("timestamp-update", payload(101, 1, "2")), 2, 2, 0, "RESERVED");
+
+        // Check timestamp updated
+        JsonNode after = stock(101);
+        String timestampAfter = after.path("lastUpdated").asText();
+        assertFalse(timestampAfter.isBlank(), "Updated timestamp should not be blank");
+        assertNotEquals(timestampBefore, timestampAfter, "Timestamp should be updated after reservation");
+
+        // Verify timestamp is more recent (lexicographic comparison works for ISO 8601)
+        assertTrue(timestampAfter.compareTo(timestampBefore) > 0,
+                "Updated timestamp should be after initial timestamp");
+    }
+
+    @Test
+    void otherPartsTimestampsUnchangedAfterReservation() throws Exception {
+        // Get initial timestamps for all parts
+        JsonNode part101Before = stock(101);
+        JsonNode part102Before = stock(102);
+        String timestamp101Before = part101Before.path("lastUpdated").asText();
+        String timestamp102Before = part102Before.path("lastUpdated").asText();
+
+        Thread.sleep(1100);
+
+        // Reserve from Part 101
+        success(reserve("single-part", payload(101, 1, "2")), 2, 2, 0, "RESERVED");
+
+        // Part 101 timestamp should change
+        JsonNode part101After = stock(101);
+        String timestamp101After = part101After.path("lastUpdated").asText();
+        assertNotEquals(timestamp101Before, timestamp101After, "Part 101 timestamp should change");
+
+        // Part 102 timestamp should NOT change
+        JsonNode part102After = stock(102);
+        String timestamp102After = part102After.path("lastUpdated").asText();
+        assertEquals(timestamp102Before, timestamp102After, "Part 102 timestamp should remain unchanged");
+    }
+
+    @Test
+    void batchReservationUpdatesAllAffectedPartsTimestamps() throws Exception {
+        // Get initial timestamps
+        JsonNode part101Before = stock(101);
+        JsonNode part102Before = stock(102);
+        String timestamp101Before = part101Before.path("lastUpdated").asText();
+        String timestamp102Before = part102Before.path("lastUpdated").asText();
+
+        Thread.sleep(1100);
+
+        // Create batch reservation for parts 101 and 102
+        String batchPayload = "{\"jobId\":1,\"items\":[" +
+                "{\"partId\":101,\"quantity\":2}," +
+                "{\"partId\":102,\"quantity\":1}" +
+                "]}";
+
+        MvcResult result = http.perform(
+                post("/api/reservations/batch")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(batchPayload)
+                        .header("Idempotency-Key", "batch-timestamp-test")
+        ).andReturn();
+
+        assertEquals(201, result.getResponse().getStatus());
+
+        // Both parts should have updated timestamps
+        JsonNode part101After = stock(101);
+        JsonNode part102After = stock(102);
+        String timestamp101After = part101After.path("lastUpdated").asText();
+        String timestamp102After = part102After.path("lastUpdated").asText();
+
+        assertNotEquals(timestamp101Before, timestamp101After, "Part 101 timestamp should be updated");
+        assertNotEquals(timestamp102Before, timestamp102After, "Part 102 timestamp should be updated");
+
+        // Both timestamps should be equal (same batch operation)
+        assertEquals(timestamp101After, timestamp102After,
+                "Parts in same batch should have identical timestamps");
+    }
+
+    @Test
+    void failedReservationDoesNotUpdateTimestamp() throws Exception {
+        // Get initial timestamp
+        JsonNode before = stock(102);
+        String timestampBefore = before.path("lastUpdated").asText();
+
+        Thread.sleep(1100);
+
+        // Attempt reservation with insufficient stock (Part 102 has only 3 on hand)
+        error(reserve("insufficient-no-timestamp", payload(102, 1, "5")), 409);
+
+        // Timestamp should remain unchanged
+        JsonNode after = stock(102);
+        String timestampAfter = after.path("lastUpdated").asText();
+        assertEquals(timestampBefore, timestampAfter,
+                "Timestamp should not change for failed reservation");
+    }
+
+    @Test
+    void idempotentRetryDoesNotUpdateTimestamp() throws Exception {
+        // Create initial reservation
+        success(reserve("idempotent-timestamp", payload(101, 1, "2")), 2, 2, 0, "RESERVED");
+
+        // Get timestamp after first reservation
+        JsonNode after = stock(101);
+        String timestampAfter = after.path("lastUpdated").asText();
+
+        Thread.sleep(1100);
+
+        // Retry with same key (idempotent replay)
+        MvcResult retry = reserve("idempotent-timestamp", payload(101, 1, "2"));
+        success(retry, 2, 2, 0, "RESERVED");
+
+        // Timestamp should remain unchanged (idempotent replay)
+        JsonNode afterRetry = stock(101);
+        String timestampAfterRetry = afterRetry.path("lastUpdated").asText();
+        assertEquals(timestampAfter, timestampAfterRetry,
+                "Timestamp should not change on idempotent retry");
+    }
+
+    @Test
+    void singlePartStockApiIncludesLastUpdated() throws Exception {
+        JsonNode s = stock(101);
+        assertTrue(s.has("lastUpdated"), "Stock response should include lastUpdated");
+        String timestamp = s.path("lastUpdated").asText();
+        assertFalse(timestamp.isBlank(), "lastUpdated should not be blank");
+        // Verify ISO 8601 format
+        assertTrue(timestamp.matches("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}.*"),
+                "Timestamp not in ISO 8601 format: " + timestamp);
+    }
+
+    @Test
+    void allPartsStockApiIncludesLastUpdated() throws Exception {
+        MvcResult result = http.perform(get("/api/parts")).andReturn();
+        assertEquals(200, result.getResponse().getStatus());
+        JsonNode parts = body(result);
+
+        for (int i = 0; i < parts.size(); i++) {
+            JsonNode part = parts.get(i);
+            assertTrue(part.has("lastUpdated"),
+                    "Part " + part.path("partId").asLong() + " should include lastUpdated");
+            String timestamp = part.path("lastUpdated").asText();
+            assertFalse(timestamp.isBlank(),
+                    "Part " + part.path("partId").asLong() + " lastUpdated should not be blank");
+            assertTrue(timestamp.matches("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}.*"),
+                    "Timestamp not in ISO 8601 format: " + timestamp);
+        }
+    }
 }
