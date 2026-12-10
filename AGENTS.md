@@ -20,9 +20,60 @@ npm install
 npm start                    # serves http://localhost:4200
 ```
 
-## The one rule every agent follows here
+## ⚠️ CRITICAL: The One Rule Every Agent MUST Follow
 
-**"Develop this feature" is a standing instruction, not a one-off prompt.** Whenever anyone (human or agent) says "develop this feature: <intent>", the work must go through the pipeline defined in **[`pipeline/orchestration.md`](pipeline/orchestration.md)** — BA → Developer → Tester, in that order, with the relevant skills and rules loaded dynamically. Do not skip straight to writing code.
+### 🚨 TRIGGER PHRASE DETECTED → RUN ORCHESTRATOR
+
+**When you see this exact phrase:**
+
+> **"Develop this feature: <intent>"**
+
+**YOU MUST IMMEDIATELY:**
+
+1. ❌ **STOP** - Do NOT implement the feature manually
+2. ❌ **DO NOT** write code directly
+3. ❌ **DO NOT** bypass the pipeline
+
+**INSTEAD:**
+
+4. ✅ **RUN THIS COMMAND:**
+   ```bash
+   python pipeline/run_pipeline.py --intent "<the feature intent>"
+   ```
+
+5. ✅ **FOLLOW** the orchestrator's instructions at each stage
+6. ✅ **USE** the proper tooling (controls.py, evidence.py, memory_pipeline)
+7. ✅ **SCAN** every file for secrets before writing
+8. ✅ **WAIT** for human approval at gates
+
+### Why This Matters:
+
+- **State Tracking:** All stages must be recorded in state.json
+- **Memory Pipeline:** Context must be read from and written to memory_pipeline
+- **Evidence Collection:** Tests, logs, and artifacts must be captured properly
+- **Secrets Scanning:** Every file write must be scanned with gitleaks
+- **Verification:** All work must pass verification checks
+- **Auditability:** Complete audit trail must be maintained
+
+### The Pipeline Flow:
+
+The orchestrator will guide you through:
+
+1. **Preflight** - Automated checks (wiring, hooks, workspace)
+2. **BA Stage** - Generate specification (you do this using BA agent instructions)
+3. **Spec Approval** - Human gate (wait for approval)
+4. **Design Stage** - Generate implementation plan (you do this)
+5. **Design Approval** - Human gate (wait for approval)
+6. **Developer Stage** - Implement code (you do this, with secrets scanning)
+7. **Tester Stage** - Write and run tests, collect evidence (you do this)
+8. **Reviewer Stage** - Review code (you do this)
+9. **Completion** - Human gate (final approval)
+10. **Verification** - Automated checks
+11. **Memory Write** - Store context for future features
+
+### For More Details:
+
+See **[`pipeline/orchestration.md`](pipeline/orchestration.md)** for the complete pipeline specification.
 
 ## Where things live
 
