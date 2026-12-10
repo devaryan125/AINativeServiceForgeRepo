@@ -16,6 +16,7 @@ Runs on `http://localhost:8080`. Key endpoints:
 - `GET /api/technicians/{id}/jobs` — a technician's jobs, regardless of status
 - `POST /api/jobs` — book a new job (`{ "technicianId": 1, "customerName": "...", "startTime": "2026-07-10T09:00:00", "endTime": "2026-07-10T11:00:00" }`)
 - `GET /api/parts` — list part IDs with their current stock; `GET /api/parts/{id}/stock` inspects one part.
+- `GET /api/parts/low-stock?threshold={n}` — list parts whose available stock is below the specified threshold (Feature 3).
 - `POST /api/reservations` — reserve stock for a scheduled job using an `Idempotency-Key` header and `{ "partId": 101, "jobId": 1, "quantity": 2 }`. A retry of the same submission must reuse its key. Seeded part IDs `101`, `102`, and `103` start with 10, 3, and 0 units respectively; inventory and accepted keys reset on restart.
 - `POST /api/reservations/batch` — reserve distinct parts for one scheduled job with the same header, for example `{ "jobId": 1, "items": [{ "partId": 101, "quantity": 2 }, { "partId": 102, "quantity": 1 }] }`. The response is an array of reservation results in request order. All items are staged and published together; a failed item publishes none.
 

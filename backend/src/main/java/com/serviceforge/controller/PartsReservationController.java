@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
@@ -37,6 +38,33 @@ public class PartsReservationController {
     @GetMapping("/api/parts/{partId}/stock")
     public ResponseEntity<?> getStock(@PathVariable Long partId) {
         return ResponseEntity.ok(reservationService.getStock(partId));
+    }
+
+    /**
+     * Returns parts whose available stock is below the specified threshold.
+     * 
+     * @param threshold minimum stock level (exclusive); must be a positive integer
+     * @return list of parts with available < threshold, sorted by partId
+     */
+    @GetMapping("/api/parts/low-stock")
+    public ResponseEntity<?> getLowStockParts(
+            @RequestParam(required = false) Integer threshold) {
+        // Validation: threshold is required
+        if (threshold == null) {
+            return ResponseEntity.badRequest()
+                .body(new ApiError("Threshold parameter is required"));
+        }
+
+        // Validation: threshold must be positive
+        if (threshold <= 0) {
+            return ResponseEntity.badRequest()
+                .body(new ApiError("Threshold must be a positive integer"));
+        }
+
+        // Business logic
+        List<StockSummary> lowStockParts = reservationService.getLowStockParts(threshold);
+
+        return ResponseEntity.ok(lowStockParts);
     }
 
     @PostMapping("/api/reservations")
