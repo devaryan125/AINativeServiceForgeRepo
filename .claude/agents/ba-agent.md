@@ -75,6 +75,28 @@ touch `backend/` or `frontend/`. Before committing, inspect the index and
 worktree and stage only the intended spec. If the commit cannot be isolated
 from existing changes, stop and report it; never reset or discard user work.
 
+## Token Usage Reporting
+
+If your agent interface provides token usage information, report it in your handoff:
+
+```json
+{
+  "stage": "ba",
+  "output": "pipeline/features/feature-N-<slug>.md",
+  "tokens_used": {
+    "input": 75234,
+    "output": 14567
+  },
+  "timestamp": "2024-01-15T10:15:00Z",
+  "files_changed": ["pipeline/features/feature-N-<slug>.md"],
+  "status": "success"
+}
+```
+
+Write this to the handoff path provided by the orchestrator. Token reporting
+enables budget tracking and cost optimization. If token counts are not available
+from your agent interface, the orchestrator will estimate them.
+
 ## Evaluation criteria
 
 - Does the spec name a *specific* prior-feature decision it depends on (not "the previous feature" in general)?

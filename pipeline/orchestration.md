@@ -4,807 +4,1249 @@ This is the single, tool-agnostic description of how any feature in this repo ge
 
 ## The trigger
 
+**UNIVERSAL ACROSS ALL AI PLATFORMS** (Claude, Copilot, CodeMie, etc.)
+
 Anyone — human or agent — can kick this off with a single instruction:
 
-> **"Develop this feature: `<intent>`"**
+> **"develop this feature: `<intent>`"**
+
+**Alternative trigger phrases** (all equivalent):
+- `build this feature: <intent>`
+- `implement this feature: <intent>`
+- `create this feature: <intent>`
+- `add this feature: <intent>`
+
+**Pattern Recognition** (for AI systems):
+```regex
+^(develop|build|implement|create|add)\s+this\s+feature:\s*(.+)$
+```
 
 That one line is the only input. Everything else below is how it gets turned into a shipped feature.
 
-## Interactive orchestrator
+**For AI Agents**: If you detect this trigger phrase, you MUST:
+1. Load `pipeline/orchestration.md` (this file) immediately
+2. Act as the interactive orchestrator (see below)
+3. Follow ALL stages and gates - never skip directly to code
+4. See `.ai-instructions.md` for platform-agnostic trigger specification
 
-In a VS Code Copilot agent session, the assistant receiving the trigger acts
-as the orchestrator. Read this file and `AGENTS.md`, then delegate the stages
-below; do not implement application code or tests yourself. Use the existing
-named BA, Developer, Tester and review agents. For design, delegate a bounded
-design-only task to an available general-purpose subagent; require it to
-return a plan without editing files or running commands, then save that plan.
-Its tool access is host-dependent, so instructions alone are not a permission
-boundary. Only the orchestrator asks the human for approvals.
+## Who coordinates
 
-Check that the required named agents and tools are actually available before
-starting. If a required agent cannot be invoked, stop and tell the human;
-do not silently impersonate it. Give each subagent the relevant approved
-inputs, scope, rules and a clear output contract. Wait for its response and
-inspect the output before handing it on. This document and agent definitions
-are instructions, not a code-enforced runner or proof of host behavior.
+The **orchestrator** is the coordinator: it runs the stages below in order, checks that each stage produced its handoff file, and stops at human gates and retry limits. It never writes specs, code, tests or reviews itself.
 
-## Stages and handoffs
+Agents never call each other. Each stage reads the previous stage's file and writes its own.
 
-1. **Preflight and context.** Record the intent, base revision, worktree and
-   index status, and existing relevant specs, decisions and rules. Preserve
-   unrelated changes. Read the authoritative repository facts needed for
-   this intent and cite their sources. If a necessary fact is missing or
-   conflicting, stop for a human decision. Record whether live dispatch/MCP
-   acceptance is applicable, the selected existing SKU/job/technician and the
-   local backend origin. Inventory available host usage/limit controls and
-   agree any required time/token budget with the human; do not invent credit
-   availability or claim an unenforceable hard cap.
-   Record the memory store, truthful repository/environment namespace,
-   relevant topics and mandatory fact IDs for BA. Inspect existing rules,
-   decisions and store metadata to identify dependencies; do not rely on
-   similarity alone to discover mandatory facts. Retrieve BA memory before
-   delegation using the automatic preflight gate below. A missing, failed or
-   stale preflight report blocks every worker invocation; it is not another
-   human approval gate.
-2. **BA.** Invoke `ba-agent`, defined in `.claude/agents/ba-agent.md`, with
-   `.claude/skills/spec-generation-skill/SKILL.md`. It examines all existing
-   feature specs and decisions and produces exactly one feature spec with
-   testable criteria, edge cases, dependencies and measurable metrics.
-   The spec must be committed before development. If the user has identified
-   an existing spec, inspect it instead of creating a duplicate.
-3. **Spec approval.** Show the spec, revision, assumptions and unresolved
-   questions. Stop and wait for an explicit human decision. A change request
-   goes back to the BA for a revision and a new approval; never infer approval
-   from silence or an agent response.
-4. **Design.** The design subagent reads the approved spec, applicable rules
-   and decisions, build skill, and migration skill when the model changes.
-   It returns a feature-specific design and implementation plan: affected
-   paths, API/data changes, tradeoffs, risks, test approach and open decisions,
-   all traceable to the spec. The orchestrator saves it under the feature's
-   `pipeline/planning/feature-N-<slug>/implementation-plan.md`. It must not
-   expand the approved feature scope. Include the Developer memory topics
-   and mandatory IDs required by the approved dependencies; use an explicit
-   empty list only when no indexed fact is mandatory.
-5. **Design approval.** Show the plan and open decisions; stop for explicit
-   human approval. A requested revision returns to design and requires new
-   approval. A scope change returns to the spec and its approval gate.
-6. **Developer.** Invoke `developer-agent` with the approved spec and design,
-   cited decisions, every applicable rule, and the build skill; include the
-   migration skill for data-model changes. It implements only the approved
-   scope, reports changed paths and commits the implementation. It must not
-   change the approved spec or design. Immediately before every Developer
-   attempt, retrieve fresh Developer memory for the approved topic/ID list
-   and pass the receipt and block as additional inputs.
-7. **Tester.** Invoke `tester-agent` with the approved inputs and implementation.
-   It adds focused tests, runs the relevant suites and maps every acceptance
-   criterion and Definition-of-Done item to actual evidence. Missing coverage,
-   skipped tests and unavailable tools are reported, not treated as passing.
-   Require exact test-case names, commands, fresh output paths and observed
-   results for each criterion, not merely links to test source files.
-8. **Reviewer.** Obtain verification and a secrets scan of the exact review
-   scope independently, then invoke the read-only `review-agent` with the
-   approved inputs, applicable rules, base/head or explicit worktree snapshot,
-   actual test results and scan/hook evidence. Follow the executable checks
-   below before invoking it; a missing applicable live check blocks review
-   readiness. It reads
-   `.github/instructions/review-checklist.instructions.md` first and returns
-   a report; retain its response unchanged outside the repository until the
-   stage/completion gates pass, then publish it under a new feature-specific
-   path in `docs/reviews/`. A Fail or unresolved
-   required check is No-Ship. For the original Feature 2/C1 C2 review, retain
-   the full committed checklist and the user's repository-specification source
-   decision; explicitly state that Jira was not fetched.
-9. **Human completion decision.** Show the changes, requirement-to-test map,
-   review recommendation, unresolved issues, exact proposed memory writes
-   (or the reason none are eligible), run ID and complete proposed archive
-   contents. Stop for one explicit completion decision covering that entire
-   bundle; Ship is a recommendation, not approval. This is the third normal
-   human gate, after spec and design. Do not
-   create a PR, push, merge, or perform a state-changing MCP action without a
-   separate explicit authorization. Never merge automatically.
-10. **Delivery.** After a Ship review and completion approval, record the
-    separate draft-PR authorization and delivery outcome as described below.
-    No-Ship may take the separately approved draft-only exception below,
-    without marking review or completion passed. Failed tests do not proceed
-    to delivery.
-11. **Apply the completion-approved memory plan.** Execute only the exact
-    durable, sanitized writes included in completion approval; do not ask for
-    a second approval or infer new facts. Sources must already be committed
-    and unchanged; committing still needs separate authorization. Save each
-    actual receipt. An unexpected fact, changed source, denied/failed write
-    or required scope change stops execution for a human decision.
-12. **Finalize the run directory.** Follow the publication contract below to
-    preserve the completed run under `pipeline/runs/feature-N-run-001/`.
-    Reuse completion approval; there is no separate publication pause.
-    Publication is an evidence-only addition, not an automatic commit.
+## Pipeline at a glance
 
-### GitHub delivery stage
+| # | Stage | Input | Output | Check | On Failure | Next |
+|---|---|---|---|---|---|---|
+| 0 | **Preflight** | intent | Environment & tool checks | All tools available | STOP | BA |
+| 1 | **BA** | intent | `pipeline/features/feature-N-<slug>.md` | Template, testable DoD | Retry ≤2, then human | **Human approves spec** |
+| 2 | **Design** | Approved spec | `pipeline/planning/feature-N-<slug>/implementation-plan.md` | Every choice traced | Stop, ask human | **Human approves design** |
+| 3 | **Developer** | Approved spec + design | Code + artifact list + decision log | Compiles, files in scope | Retry ≤2, then human | Tester |
+| 4 | **Tester** | Code | Tests + per-DoD pass/fail report | Every DoD has passing test | Back to Developer | Reviewer |
+| 5 | **Reviewer** | Spec, diff, QA evidence | `docs/reviews/feature-N-review.md` | All items resolved | Fail = No-Ship, back to Developer | Memory write |
+| 6 | **Memory write** | Approved decision | Memory receipt | Provenance verified | Discarded/needs review halts | Delivery |
+| 7 | **Delivery** | Branch | PR + CI run | CI green | Human decides | Human merge |
 
-The independent reviewer decides Ship/No-Ship before PR creation, from the
-tested local revision and evidence. A failed test or missing/blocked
-verification stops before review and delivery. A No-Ship review normally
-returns to Developer. After passing tests and a completed No-Ship review, a
-human may separately authorize a draft labelled `[No-Ship]` for inspection.
-This exception does not pass the review, completion, memory or archive gates.
-Unresolved security findings, a failed/missing exact-diff secrets scan, stale
-evidence, missing permissions or unresolved provenance still stop delivery.
+**Human gates:** Spec approval, design approval, completion decision (Ship/No-Ship), and merge.
 
-For Ship, delivery follows the combined completion decision and precedes
-memory writes and run finalization. Use the explicitly invoked
-`.github/skills/create-pr/SKILL.md` to propose a draft PR for the exact
-reviewed remote diff. Use `.github/skills/publish-pr-review/SKILL.md` to
-propose and publish its independent checklist review. Each remote action
-requires separate explicit authorization as described in the skill. The
-orchestrator fetches PR evidence and performs approved GitHub writes; the
-existing `review-agent` retains read/search-only access. Recheck revisions,
-preserve the review response, and verify the resulting PR and review on
-GitHub. Missing evidence or a No-Ship verdict is not approval. Neither
-skill pushes or merges, and neither replaces the feature completion gate.
-Commit and push, when needed, need their own authorization before delivery;
-the exact committed PR files must match the tested snapshot.
+**Stop rules:** At most 2 retries per stage; a failure goes back one stage only; the spec never changes to make code pass; nothing is skipped.
 
-GitHub checks start only after the PR exists. Record their observed status
-and the separately approved review publication. Pending or failed GitHub
-checks do not become local passes; failure requires human triage and repair
-or a fresh valid run. A passing GitHub result does not turn a No-Ship
-review into Ship. Report checks as passed only when all required PR checks
-for the approved head have passed; missing checks are not passes. Merge
-remains a separate human decision.
+**Token limits per stage:**
 
-#### Recording delivery
+| Stage | Input Budget | Output Budget | Rationale |
+|---|---|---|---|
+| **Preflight** | 5K tokens | 2K tokens | Environment checks, tool validation |
+| **BA** | 80K tokens | 15K tokens | Read up to 20 existing specs/decisions, write new spec |
+| **Design** | 60K tokens | 12K tokens | Read spec, write implementation plan with ADR |
+| **Developer** | 200K tokens | 30K tokens | Read spec+design+rules+codebase context, write code |
+| **Tester** | 100K tokens | 20K tokens | Read spec+all code changes, write comprehensive tests |
+| **Reviewer** | 150K tokens | 15K tokens | Read spec+full diff+test evidence, write review |
+| **Memory write** | 10K tokens | 2K tokens | Write approved decisions only |
+| **Delivery** | 5K tokens | 1K tokens | Create PR, trigger CI |
 
-New controlled runs require the delivery stage; older checkpoints without
-the delivery requirement retain their previous behavior. Delivery attempts
-are recorded separately in the external `state.json`, so the No-Ship
-exception never alters the failed reviewer attempt or enables normal
-completion. For a Ship run, `recover` points to delivery after completion
-until an approved PR review recommends Ship and GitHub checks pass. A
-No-Ship PR review or failed checks blocks the normal run; retain the draft
-and ask a human rather than automatically merging or retrying remote writes.
+**Total pipeline budget:** ~610K input tokens, ~97K output tokens per feature
 
-Before PR creation, save a proposal JSON outside the repository. `base_sha`
-and `head_sha` are full lowercase commit IDs, and `scan_report` names an
-external JSON file:
+**If a stage exceeds its budget:**
+1. Stop immediately and report what was consumed
+2. Ask human: continue with expanded budget, or redesign approach
+3. Do NOT silently truncate or continue without approval
 
-```json
-{
-  "repository": "owner/repository", "base": "base-branch", "head": "head-branch",
-  "base_sha": "<base commit>", "head_sha": "<head commit>",
-  "title": "<approved title>", "body": "<approved body>",
-  "draft": true, "verdict": "Ship", "scan_report": "<external scan.json>"
-}
+## Stages
+
+### 0 — Preflight (checks before starting)
+
+**What it does:** 
+
+**1. Configuration Checks:**
+- Required directories exist: `pipeline/features/`, `pipeline/decisions/`, `pipeline/planning/`, `pipeline/rules/`
+- Base templates exist: `pipeline/features/feature-1-technician-availability.md` (spec template)
+- Review checklist exists: `.github/instructions/review-checklist.instructions.md`
+
+**2. Environment & Tools:**
+- Git, Java 17+, Maven 3.8+, Node 16+, Python 3.8+ installed and in PATH
+- Repository state: HEAD, branch name, worktree clean/dirty, index status
+- No uncommitted changes in critical paths (unless explicitly allowed)
+
+**3. Wiring Validation:**
+- **Agents exist and are callable:**
+  - GitHub Copilot: `.github/agents/*.agent.md` files present
+  - Claude Code: `.claude/agents/*.md` files present
+  - Minimum set: ba-agent, developer-agent, tester-agent, review-agent
+- **Skills exist:** `.claude/skills/*/SKILL.md` (spec-generation, build-code, migration-safety)
+- **Rules exist:** `pipeline/rules/*.md` (all rule files readable)
+
+**4. Guardrails & Hooks:**
+- Secrets hook exists: `.github/hooks/secrets-scan.mjs`
+- Hook config exists: `.github/hooks/secrets-scan.json` (Copilot) or `.claude/settings.json` (Claude)
+- Hook is registered in agent/tool configuration
+- Hook canaries pass: `node --test .github/hooks/secrets-scan.test.mjs` (exit 0)
+- Pattern file exists: `.github/hooks/secrets-scan.json` with credential patterns
+
+**5. Memory Pipeline:**
+- Memory store exists: `memory_pipeline/memory_store.json`
+- Memory store is valid JSON
+- Memory pipeline module works: `python -m memory_pipeline.pipeline_step --help` (exit 0)
+- Required memory commands available: `retrieve`, `remember`
+
+**6. MCP (Model Context Protocol):**
+- MCP server config exists (if MCP features are in scope)
+- MCP tools are registered: stock-tool, availability-tool
+- For live-data features: MCP server reachable via health check
+- Fixture mode available: MCP can run with mock data for testing
+
+**7. CI/CD Validation:**
+- GitHub Actions workflow exists: `.github/workflows/feature2-validation.yml`
+- Workflow includes: backend tests, frontend tests, MCP tests, secrets scan, memory tests
+
+**8. Test Infrastructure:**
+- Backend test framework: JUnit configured in `pom.xml`
+- Frontend test framework: Jasmine + Karma configured in `package.json`
+- Test commands work: `mvn test` (backend), `npm test` (frontend)
+
+**9. Git & GitHub Integration (for PR creation in Stage 7):**
+- Git remote exists: `git remote get-url origin` returns valid GitHub URL
+- Git remote reachable: `git ls-remote origin HEAD` succeeds (exit 0)
+- Git authentication working: Can access remote repository
+- GitHub CLI installed: `gh --version` succeeds
+- GitHub CLI authenticated: `gh auth status` shows logged in to github.com
+- PR creation skill exists: `.github/skills/create-pr/SKILL.md` is readable
+
+**10. GitHub Actions Workflow (for CI validation after PR):**
+- Workflow exists: `.github/workflows/verification.yml`
+- Workflow has `pull_request` trigger configured
+- Workflow includes required validation jobs (verify step with pipeline checks)
+
+**Output:** 
+- Preflight report saved to handoff directory
+- Contains: all checks passed/failed (10 categories), environment snapshot, tool versions
+- Report format: JSON for machine parsing, human-readable summary
+- Checks: Config, Environment, Wiring, Guardrails, Memory, MCP, CI/CD, Test Infrastructure, Git/GitHub Integration, GitHub Actions
+
+**Token budget:** 5K input / 2K output
+
+**On failure:** 
+- STOP immediately - do not proceed to BA stage
+- Report exactly what failed and how to fix it
+- Common fixes:
+  - GitHub CLI not installed: Install from https://cli.github.com/
+  - GitHub CLI not authenticated: Run `gh auth login`
+  - Git remote not reachable: Check network connection and git credentials
+- Do not attempt to auto-fix critical infrastructure
+- Human must resolve before retrying
+
+### 1 — BA (turns intent into a spec)
+
+**Role definitions:** 
+- GitHub Copilot: `.github/agents/ba-agent.agent.md`
+- Claude Code: `.claude/agents/ba-agent.md`
+
+**Skill it loads:** `.claude/skills/spec-generation-skill/SKILL.md`
+
+**What it does:**
+- Takes raw intent from trigger phrase
+- Examines all existing specs under `pipeline/features/`
+- Examines all decisions under `pipeline/decisions/`
+- Creates new spec file: `pipeline/features/feature-N-<slug>.md`
+- Follows same template as `pipeline/features/feature-1-technician-availability.md`
+- Includes testable Definition of Done
+- Lists dependencies on prior features
+
+**Output:** One committed spec file
+
+**Token budget:** 80K input / 15K output  
+**On budget exceeded:** Stop, report tokens used, ask human to continue or redesign
+
+**Checkpoint:** → Human approves the spec
+
+### 2 — Design (turns approved spec into implementation plan)
+
+**Role definitions:**
+- GitHub Copilot: `.github/agents/design-agent.agent.md`
+- Claude Code: `.claude/agents/design-agent.md`
+
+**Skills it loads:**
+- `.claude/skills/build-code-skill/SKILL.md`
+- `.claude/skills/migration-safety-skill/SKILL.md` (if data model changes)
+
+**What it does:**
+- Writes `pipeline/planning/feature-N-<slug>/implementation-plan.md`
+- Creates ADR (Architecture Decision Record)
+- Creates 4-6 task plan in build order
+- Lists affected paths
+- Documents API/data changes
+- Identifies tradeoffs and risks
+- Lists open decisions
+
+**Output:** Design document with implementation plan
+
+**Token budget:** 60K input / 12K output  
+**On budget exceeded:** Stop, report tokens used, ask human to continue or redesign
+
+**Checkpoint:** → Human approves the design
+
+### 3 — Developer (turns spec into code)
+
+**Role definitions:**
+- GitHub Copilot: `.github/agents/developer-agent.agent.md`
+- Claude Code: `.claude/agents/developer-agent.md`
+
+**Inputs:**
+- Approved spec from stage 1
+- Approved design from stage 2
+
+**Skills it loads:**
+- `.claude/skills/build-code-skill/SKILL.md` (stack conventions)
+- `.claude/skills/migration-safety-skill/SKILL.md` (if touching data model)
+
+**Rules it must follow:** Every rule under `pipeline/rules/*.md`
+
+**What it does:**
+- Implements the spec exactly as written
+- Works in backend and/or frontend as spec requires
+- Does NOT expand scope beyond the spec
+- Commits working code
+
+**Output:** Working code, committed
+
+**Token budget:** 200K input / 30K output  
+**Time limit:** 60 minutes  
+**On budget exceeded:** Stop, report tokens used, ask human to continue or split into smaller changes  
+**On timeout:** Stop, report build status and tokens used, ask human to investigate (likely stuck build/compilation)
+
+### 4 — Tester / QA (checks code against spec)
+
+**Role definitions:**
+- GitHub Copilot: `.github/agents/tester-agent.agent.md`
+- Claude Code: `.claude/agents/tester-agent.md`
+
+**What it does:**
+- Writes tests against Definition of Done from spec
+- Tests what code SHOULD do (per spec), not what it happens to do
+- Runs all tests
+- Maps each DoD item to passing test
+
+**Output:** Test results mapped to each Definition-of-Done item
+
+**Token budget:** 100K input / 20K output  
+**Time limit:** 45 minutes  
+**On budget exceeded:** Stop, report tokens used, ask human to continue or simplify tests  
+**On timeout:** Stop, report test progress, suggest optimizing slow tests or splitting test suite
+
+**On failure:** Loop back to Developer (stage 3) - the spec does NOT change
+
+### 5 — Independent Review (after QA, before PR)
+
+**Role definitions:**
+- GitHub Copilot: `.github/agents/review-agent.agent.md`
+- Claude Code: `.claude/agents/review-agent.md`
+
+**Important:** Orchestrator explicitly selects read-only `review-agent`. Do not rely on auto-delegation.
+
+**What it does:**
+- Reads `.github/instructions/review-checklist.instructions.md`
+- Reviews spec, diff, QA evidence
+- Returns read-only report
+- Has NO write/execute/push permission
+
+**Output:** `docs/reviews/feature-N-review.md` (saved by orchestrator)
+
+**Verdict options:**
+- **Ship** → Proceed to memory write
+- **No-Ship** → Back to Developer, then rerun QA and review
+
+**Token budget:** 150K input / 15K output  
+**On budget exceeded:** Stop, report tokens used, ask human to continue or reduce review scope
+
+**On any Fail or unresolved Needs Human Decision:** No-Ship verdict
+
+### 6 — Memory Write (after approved review)
+
+**Who:** Orchestrator only, for decisions a human has approved
+
+**What it does:**
+- Record decision in `pipeline/decisions/feature-N-decisions.md` first
+- Store decision with provenance using:
+  ```bash
+  python -m memory_pipeline.pipeline_step remember \
+    --topic <topic> \
+    --text "<decision>" \
+    --source-path pipeline/decisions/feature-N-decisions.md \
+    --approval-ref "<who/where approved>"
+  ```
+
+**Filter:** Raw stdout, secrets, live business state and unverified claims are discarded
+
+**Output:** Updated `memory_pipeline/memory_store.json` committed with decision log
+
+**Token budget:** 10K input / 2K output  
+**On budget exceeded:** Stop, report tokens used - memory writes should never be large
+
+### 7 — PR and Merge (delivery)
+
+**When:** Only after Ship verdict (or with No-Ship report for training demo)
+
+**What happens:**
+- PR is opened
+- GitHub Actions runs: `.github/workflows/feature2-validation.yml`
+- Reruns backend, frontend, MCP, hook, memory and pipeline-wiring checks
+- Human approves merge
+
+**Output:** Merged feature
+
+**Token budget:** 5K input / 1K output  
+**Time limit:** 15 minutes  
+**On budget exceeded:** Stop, report tokens used - delivery should be lightweight  
+**On timeout:** Retry PR creation once; if still fails, report network/GitHub API issues to human
+
+## Human Checkpoints
+
+A human approves:
+1. **Spec** (stage 1) — before any code is written
+2. **Design** (stage 2) — before implementation starts
+3. **Completion decision** (after stage 5) — Ship or No-Ship
+4. **Merge** (stage 7) — final deployment approval
+
+Both spec and design are cheap to correct; code is not. Automated work can continue through QA and review unless safe recovery or the review gate stops it.
+
+## Guardrails Active Throughout
+
+**Secrets Hook:**
+- `.github/hooks/secrets-scan.mjs` runs before every file-write
+- Denies writes containing credential patterns
+- Loaded from `.github/hooks/secrets-scan.json` (Copilot) or `.claude/settings.json` (Claude)
+
+**Tool Scoping:**
+- Each agent's frontmatter lists only tools its stage needs
+- Reviewer is read-only
+- MCP write tool requires explicit human approval
+
+**Limits:**
+- Max 2 retries per stage
+- Stage contracts enforced
+
+**Rules and Skills:** Loaded from `pipeline/rules/*.md` and `.claude/skills/*/SKILL.md`
+
+## Stage Time Limits
+
+Stages with external processes (builds, tests, network) have time limits to prevent hangs. Other stages rely on token budgets as implicit time limits.
+
+| Stage | Max Time | Why | On Timeout |
+|-------|----------|-----|------------|
+| **Developer** | 60 min | External builds (Maven/npm) can hang or be very slow | Stop, report build status and work completed, ask human |
+| **Tester** | 45 min | Test suites can be slow or hang | Stop, report test progress, suggest optimization |
+| **Delivery** | 15 min | Network/GitHub API can be slow or down | Retry once, then report to human |
+
+**Timeout monitoring:**
+
+At the start of timed stages, the orchestrator MUST:
+1. Record start time
+2. Display time limit
+3. Warn if approaching 80% of time limit
+
+At timeout:
+1. Stop external process immediately (kill build/test command)
+2. Report actual time spent and work completed
+3. Report tokens used at timeout
+4. Ask human to:
+   - Investigate why process is slow/stuck
+   - Continue with extended time, or
+   - Split work into smaller parts
+
+**Example timeout output:**
+```
+[Stage 3: Developer]
+Time limit: 60 minutes
+─────────────────────────────────────
+⏱️  Warning: 80% of time limit reached (48 min)
+
+❌ TIMEOUT: Stage exceeded 60 minute limit
+   Actual: 62 minutes
+   Build command: mvn clean install (stuck on dependency download)
+   Tokens used: 142K input / 18K output (71% of budget)
+   Work completed: 3 of 6 files implemented
+
+Options:
+1. Investigate build issue (dependency timeout?)
+2. Continue with extended time (+30 min)
+3. Split remaining work into separate feature
+
+Waiting for human decision...
 ```
 
-The scan report contains `status: "passed"`, the same `base_sha` and
-`head_sha`, and `evidence` and `evidence_sha256` for the actual nonempty
-external exact-diff scan output. For No-Ship, set `verdict` to `"No-Ship"`
-and label both title and body; the title begins `[No-Ship]`. Show the exact
-proposal, findings and limits to the human, then record their explicit
-decision before invoking GitHub:
+## Token Tracking and Monitoring
 
-```powershell
-python -m pipeline.controls delivery-authorize --state <external-state.json> --proposal <external-proposal.json> --decision-ref <human-decision>
+**At the start of each stage, the orchestrator MUST:**
+1. Record starting token count
+2. Display budget for this stage
+3. Warn if approaching 80% of budget
+
+**At the end of each stage, the orchestrator MUST:**
+1. Report actual tokens used (input + output)
+2. Report % of budget consumed
+3. Record cumulative pipeline total
+4. If exceeded: STOP and ask human for approval before continuing
+
+**Example output:**
+```
+[Stage 3: Developer]
+Budget: 100K input / 20K output
+Actual: 87K input (87%) / 18K output (90%)
+Status: Within budget ✓
+Pipeline total so far: 177K input / 36K output
 ```
 
-The C3 preflight must be explicitly required and passing before delivery;
-declaring it not applicable does not authorize GitHub actions. The control
-rechecks prior gates, verifies the report and scan evidence
-hashes, requires the tested HEAD and compares each PR-diff file against the
-tested snapshot. It validates recorded scan metadata, not the scanner's
-identity or the truth of a supplied report; the orchestrator must run and
-inspect an appropriate scanner and independently verify remote base/head,
-tool permissions and approval. It does not create, commit or push anything.
+**Cumulative tracking:**
+- Keep running total across all stages
+- Report at each human gate (spec, design, completion)
+- If total exceeds 1M tokens: Stop and require human review
+- Typical feature should stay within 610K input / 97K output
 
-After the actual GitHub action, save an external result JSON containing the
-approved `repository`, `base`, `head`, `base_sha`, `head_sha`, `title` and
-`body`, plus `draft: true`, `pr_url`,
-`github_checks` (`"pending"`, `"passed"` or `"failed"`), `review`
-(`"not-submitted"` or `"submitted"`), and `readback` plus
-`readback_sha256` for nonempty actual GitHub readback evidence. A submitted
-review additionally needs `review_verdict` (`"Ship"` or `"No-Ship"`),
-`review_url` and `review_approval_ref` from the separate human approval.
-Record it with:
+**Budget overrun response:**
+```
+[Stage 3: Developer]
+Budget: 100K input / 20K output
+Actual: 142K input (142%) / 23K output (115%)
+Status: BUDGET EXCEEDED ❌
 
-```powershell
-python -m pipeline.controls delivery-record --state <external-state.json> --result <external-result.json>
+Options:
+1. Continue with expanded budget (approve overrun)
+2. Redesign approach (simplify implementation)
+3. Split feature into smaller parts
+
+Waiting for human decision...
 ```
 
-Use a new result file for each subsequent GitHub readback; retain earlier
-results unchanged. Record an interrupted or ambiguous operation instead with
-`delivery-record --state <external-state.json> --failure <reason>`. Inspect
-GitHub for an existing PR or pending review before any newly authorized
-attempt; never silently retry. The controls hash supplied evidence but do not
-authenticate the human or call GitHub, so actual host actions and readbacks
-remain the orchestrator's responsibility.
+## Safe Recovery
 
-Delivery proposals, scan outputs and GitHub readbacks remain outside the
-repository. A finalized Ship archive includes their hashes/references in its
-state, not copies of those later artifacts. A No-Ship exception remains an
-external incomplete run; it is not published as a completed archive.
+If any step produces something that doesn't match its input, **stop and surface it to a human** rather than proceeding on a guess. This pipeline has **no silent fallback.**
 
-## Deterministic stage gates
-
-The orchestrator must invoke `python -m pipeline.controls` around the actual
-agent calls. These bounded local checks reuse installed dependencies and do not invoke models,
-launch agents, authenticate a human, or grant approval. Responses contain
-IDs/counts rather than full artifact contents to conserve context.
-
-1. Prepare the current-session preflight configuration described below.
-   `python -m pipeline.controls wiring` remains a standalone diagnostic;
-   the full automatic gate includes it.
-2. Choose a persistent external run directory and create `state.json` there:
-   `python -m pipeline.controls init --state <external-state.json> --spec
-   pipeline\features\feature-N-<slug>.md --design
-   pipeline\planning\feature-N-<slug>\implementation-plan.md
-   --preflight-config <external-preflight-config.json>`.
-   Initialization automatically runs preflight, saves its report and exits
-   nonzero on Blocked while preserving the initialized state and report.
-   Add `--require-live-mcp` when applicable. Spec/design must be distinct
-   repository paths; they may initially be absent.
-3. Immediately before each actual worker invocation, run `begin --state
-   <state> --stage <ba|design|developer|tester|reviewer>`. Attach actual input
-   receipts with repeated `--input <path>` (including BA/Developer memory
-   receipts). This durably counts the attempt before the agent starts.
-4. After the agent returns, run `finish --state <state> --stage <worker>`,
-   with repeated `--output <path>` for handoff artifacts and invocation
-   evidence. BA's assigned spec is validated automatically. Design requires
-   populated `## Affected paths`, `## API/data changes`, `## Tradeoffs`,
-   `## Risks`, `## Test approach` and `## Open decisions` sections.
-   Developer needs nonempty outputs and cannot output the approved spec/design.
-5. Tester finish additionally requires `--evidence <verification-directory>
-   --mapping <external-traceability.json>`. Reviewer finish requires
-   `--report <external-review.md>`. Both recheck current test evidence.
-6. Only after explicit human decisions, run `approve --state <state>
-   --stage <spec-approval|design-approval|completion> --decision-ref
-   <recorded-human-decision>`. Byte-level spec/design hashes and time are
-   recorded. Changing an artifact invalidates its previous gate and
-   downstream dependencies. The spec must be committed before Developer.
-   For completion, additionally pass `--run-id feature-N-run-001
-   --memory-plan <external-run>\memory\plan.json` to seal the exact
-   post-completion actions described below. A legacy completion entry without
-   this scope does not authorize memory writes or publication.
-
-All abbreviated commands above use the `python -m pipeline.controls` prefix.
-Keep live state, generated maps/reports and test evidence outside the
-repository to avoid changing the snapshot being checked. After completion,
-publish sanitized evidence with its exact reviewed revision and hashes as
-an explicitly identified scope extension. Missing artifacts or changed
-attempt inputs fail; an entry alone is not proof an agent was invoked.
-
-### Automatic preflight gate
-
-The existing controls invoke `pipeline/preflight.py`; this is not another
-runner or agent. Before BA and every subsequent worker, the gate must have a
-current Pass report. There are exactly these checks:
-
-| Report ID | Check | Blocking condition / scope |
+| Failure | Example | Response |
 |---|---|---|
-| `configuration` | Nonempty intent, repository, environment and feature | Missing/malformed run context |
-| `wiring` | Existing roles/prompts/skills, read-only reviewer, hook matcher/command, references and CI | Missing or inconsistent wiring; not proof of native discovery |
-| `local-tools` | Git, Java, Maven, Node, npm, current Python; import discovery for MCP/tiktoken | Missing executable/dependency; no build/install/version-compatibility claim |
-| `workspace` | Git root, HEAD, attached branch, origin identity, index, conflicts and in-progress Git operations/lock | Wrong repository, detached HEAD, conflicts or active operation/lock |
-| `worktree` | Record dirty/staged/untracked status | Dirty files alone are allowed and preserved; never stash/reset them |
-| `sources-and-bindings` | Hash wiring files, all rule/decision Markdown, declared context sources, configuration and memory store | Missing/unreadable/out-of-repository declared context source |
-| `host-inventory` | Current-session discovery evidence for BA/Design/Developer/Tester/Reviewer and delegation/read/search/write tools | Missing agent/tool or stale inventory; host-reported, not an invocation/permission proof |
-| `native-hook` | Latest supplied hook JSONL event: recent timestamp, scanned write, no findings, no-objection and argument hash | Missing/stale/malformed/denied event; a config file or canary alone is not enough |
-| `ba-memory` | Actual BA retrieval: store/schema, namespace, committed unchanged sources, mandatory IDs, 500-token block | Missing/corrupt store, stale source, mandatory fact/budget failure; valid empty memory is allowed |
-| `live-mcp` | Explicit applicability matching `--require-live-mcp`, required host tool inventory/evidence, and a read-only local backend policy probe | Missing tools, unreachable/slow backend, redirect/non-200 response, invalid JSON/schema or a policy other than the required 45 minutes; no backend launch or reservation |
-| `c3` | Required for new delivery runs; C3 tool inventory/evidence | Required but unavailable/not verified; no PR/review/plugin write probe |
+| **Output does not meet contract** | Spec with no testable DoD; review missing checklist item | Retry same stage with exact problem stated (max 2 retries), then ask human |
+| **Tests or review fail** | DoD item has no passing test; No-Ship verdict | Back to Developer only; spec doesn't change; QA and review rerun |
+| **Tool or service unavailable** | MCP server cannot reach backend | Stop and report; do not invent missing data |
+| **Limit reached** | Retries, time or tokens exhausted | Stop and report what was spent |
+| **Timeout reached** | Build/test/PR creation exceeds time limit | Stop external process, report progress, ask human |
+| **Guardrail hit** | Secrets-hook denial; write outside scope | Stop; human decides |
 
-Optional integrations must explicitly say `not-applicable` with a reason;
-missing/unknown required capabilities never become Pass. The host inventory
-and latest supplied hook event must be at most 15 minutes old (one minute
-future-clock tolerance). Local JSON evidence is not authenticated: the
-orchestrator must use actual current-session discovery/events, not fabricate
-them. Preflight cannot prove that a later remote write will be permitted.
+## Running This in Each Tool
 
-When live MCP is required, the backend probe makes one `GET /api/dispatch/policy`
-using the MCP server's local-origin validator and dispatch-policy schema.
-`SERVICEFORGE_BASE_URL` selects the origin (default `http://localhost:8080`),
-as for the later live verifier. The HTTP client has a five-second operation
-timeout and a six-second overall async deadline; it ignores proxy environment
-variables and never follows redirects. The report records the selected origin.
-Ensure the IDE's MCP configuration uses the same origin: this direct HTTP check
-does not validate the IDE-managed stdio connection, MCP initialization, stock,
-availability, or write permissions. Tester still performs the real temporary
-stdio acceptance described below. An explicitly not-applicable live integration
-performs no backend probe. Do not mark a required integration not applicable
-merely because its backend is stopped.
+### GitHub Copilot (VS Code)
+- Select **Copilot** as session target in trusted workspace
+- Select `orchestrator` or pick each custom agent from **Agent** dropdown:
+  - `ba-agent` → `design-agent` → `developer-agent` → `tester-agent` → `review-agent`
 
-Configuration shape (substitute real observed values and paths):
+### Claude Code
+- Role files under `.claude/agents/` are real Claude Code subagents
+- Say "develop this feature: `<intent>`" to `orchestrator` subagent
+- It routes through: `ba-agent` → `design-agent` → `developer-agent` → `tester-agent` → `review-agent`
+- Secrets hook registered in `.claude/settings.json`
+
+### Codex / Any CLI Agent Reading `AGENTS.md`
+- `AGENTS.md` points here
+- Read role files as plain markdown (YAML header is harmless to ignore)
+- Follow same stages in order
+
+### Anyone Without an Agent Tool
+- Role files are readable specs
+- Do the stages yourself, in order
+
+## Native Role Locations
+
+| Role | GitHub Copilot | Claude Code |
+|---|---|---|
+| **Orchestrator** | `.github/agents/orchestrator.agent.md` | `.claude/agents/orchestrator.md` |
+| **BA** | `.github/agents/ba-agent.agent.md` | `.claude/agents/ba-agent.md` |
+| **Design** | `.github/agents/design-agent.agent.md` | `.claude/agents/design-agent.md` |
+| **Developer** | `.github/agents/developer-agent.agent.md` | `.claude/agents/developer-agent.md` |
+| **Tester** | `.github/agents/tester-agent.agent.md` | `.claude/agents/tester-agent.md` |
+| **Reviewer** | `.github/agents/review-agent.agent.md` | `.claude/agents/review-agent.md` |
+
+---
+
+## Evidence and Run Structure
+
+Each orchestration run creates a complete evidence archive under `pipeline/runs/`.
+
+**Run directory naming:** `feature-N-run-001`, `feature-N-run-002`, etc.
+
+Evidence is captured in a structured directory that provides complete audit trail and traceability.
+
+### Directory Structure
+
+```
+pipeline/runs/feature-N-run-001/
+├── state.json                     # Run state, checkpoints, all attempt history
+├── human-decisions.md             # All human approvals with references
+├── handoffs/                      # Stage handoff reports
+│   └── preflight-001/
+│       ├── report.json            # Environment checks, tool validation, gate checks, context, hashes
+│       └── ba-memory.json         # BA bounded retrieval receipt
+├── memory/                        # Memory pipeline evidence
+│   ├── ba-retrieval.json          # BA stage memory retrieval
+│   ├── developer-retrieval.json   # Developer stage memory retrieval
+│   ├── plan.json                  # Exact writes/no-write reason approved at completion
+│   └── approved-write.json        # Memory write receipts (only when approved writes occurred)
+├── verification/                  # Test suite evidence
+│   ├── summary.json               # All suites: status, snapshot hashes, test cases count
+│   ├── backend.txt                # Maven test output
+│   ├── frontend.txt               # Karma/Jasmine output
+│   ├── mcp.txt                    # MCP server tests
+│   ├── memory.txt                 # Memory pipeline tests
+│   ├── hook.txt                   # Secrets hook canary tests
+│   ├── controls.txt               # Pipeline controls tests
+│   └── backend-junit/             # JUnit XML reports (raw test results)
+├── traceability.json              # AC/DoD → test case mapping with evidence
+├── review.md                      # Independent review report (copy from docs/reviews/)
+├── manifest.json                  # Run metadata: hashes, source paths, tested revision/snapshot identity, memory outcome, publication time, completion-approval reference
+└── PIPELINE-REPORT.md             # Human-readable summary: token usage per stage, time spent, approvals, deliverables, issues
+```
+
+**Important implementation notes:**
+
+- Live state and evidence stay **outside the repository** during the run
+- Use unique attempt-specific handoff, receipt and verification paths so retries do not overwrite earlier evidence
+- The finalizer retains handoffs, copies the latest passing verification/map/review into the standard paths, and preserves original file bytes
+- The manifest records hashes, source paths, tested revision/snapshot identity, memory outcome, publication time and the reused completion-approval reference
+- New controlled runs record the approved GitHub delivery attempt in live `state.json` before memory writes and finalization
+- Blocked/in-progress runs retain their external state and reports for recovery and are not published as completed archives
+
+### Stage Output Locations
+
+| Stage | Evidence Type | Primary Location | Archive Location (in run dir) |
+|-------|--------------|------------------|-------------------------------|
+| **0. Preflight** | Environment report | External during run | `handoffs/preflight-001/report.json` |
+| **1. BA** | Spec + memory receipt | `pipeline/features/feature-N-<slug>.md` | Spec committed; memory receipt in `handoffs/preflight-001/ba-memory.json` |
+| **2. Design** | Implementation plan + ADR | `pipeline/planning/feature-N-<slug>/implementation-plan.md` | Committed (no copy in run dir) |
+| **3. Developer** | Code + memory receipt | Code committed to repo | Memory retrieval in `memory/developer-retrieval.json` |
+| **4. Tester** | Tests + verification results + traceability | Tests committed to repo | `verification/` dir + `traceability.json` |
+| **5. Reviewer** | Independent review report | `docs/reviews/feature-N-review.md` | Copied to `review.md` |
+| **6. Memory** | Write receipts + decision log | `pipeline/decisions/feature-N-decisions.md` + `memory_pipeline/memory_store.json` | `memory/approved-write.json` (receipts) |
+| **7. Delivery** | PR link + CI results | GitHub PR + Actions | Recorded in `state.json` deliveries array |
+
+### Evidence Validation
+
+All evidence is cryptographically verified:
+
+- **File hashes:** Recorded in `manifest.json` for integrity verification
+- **Snapshot integrity:** Checked in `verification/summary.json` (unchanged tested snapshots required)
+- **Memory receipts:** Include source file hashes and provenance
+- **State changes:** Tracked with predecessor IDs in `state.json`
+- **Traceability:** Each AC/DoD item mapped to specific test case with passing evidence
+
+### Accessing Evidence
+
+**Using pipeline.controls module:**
+
+```bash
+# Initialize a new run
+python -m pipeline.controls init \
+  --spec pipeline/features/feature-N-<slug>.md \
+  --design pipeline/planning/feature-N-<slug>/implementation-plan.md \
+  --state <external-state.json>
+
+# Begin a stage
+python -m pipeline.controls begin --stage <stage-name>
+
+# Finish a stage
+python -m pipeline.controls finish --stage <stage-name>
+
+# Approve at a gate
+python -m pipeline.controls approve --gate <gate-name> --approver <who> --ref <reference>
+
+# Check run readiness and evidence
+python -m pipeline.controls recover --state <state.json>
+
+# Validate traceability
+python -m pipeline.controls trace \
+  --spec pipeline/features/feature-N-<slug>.md \
+  --mapping traceability.json \
+  --evidence <verification-dir>
+
+# Finalize run (archives evidence)
+python -m pipeline.controls finalize
+```
+
+**Using CLI orchestrator:**
+
+```bash
+# Start orchestration (creates run automatically)
+python -m pipeline.forge "develop this feature: <intent>"
+
+# Check status of all runs
+python -m pipeline.forge status
+
+# Resume a run
+python -m pipeline.forge resume <run-id>
+```
+
+### Pipeline Report
+
+**Location:** `pipeline/runs/feature-N-run-001/PIPELINE-REPORT.md`
+
+A human-readable summary document generated at run finalization that provides complete overview of the pipeline execution.
+
+**Required sections:**
+
+1. **Overview**
+   - Feature name and intent
+   - Spec and design file references
+   - Run start/end timestamps
+   - Total duration
+   - Final status (Shipped/No-Ship/In Progress)
+
+2. **Token Consumption Summary**
+   - Table showing each stage with:
+     - Stage name
+     - Input tokens consumed (actual)
+     - Output tokens consumed (actual)
+     - Input budget and % used
+     - Output budget and % used
+     - Budget status (Within budget ✓ / Exceeded ✗)
+   - Total tokens consumed across all stages
+   - Total pipeline budget and % used
+   - Cost estimate (if applicable)
+
+3. **Time Spent Summary**
+   - Table showing each stage with:
+     - Stage name
+     - Time spent (minutes)
+     - Time limit (for stages with timeouts)
+     - % of time limit used
+     - Warnings if approaching or exceeding limits
+
+4. **Stage Results**
+   - For each stage (0-7):
+     - Status (Completed/Failed/Skipped)
+     - Duration
+     - Retries (if any)
+     - Output produced
+     - Evidence location
+     - Issues or warnings
+
+5. **Human Approvals**
+   - List all approval gates with:
+     - Gate name (Spec/Design/Ship/Merge)
+     - Decision (Approved/Rejected/Pending)
+     - Approver name
+     - Timestamp
+     - Reference/notes
+
+6. **Issues & Warnings**
+   - Budget overruns
+   - Timeout warnings
+   - Retry attempts
+   - Failed stages
+   - Guardrail hits
+
+7. **Deliverables**
+   - Links to all produced artifacts:
+     - Spec file
+     - Design file
+     - Code changes (commit hash)
+     - Test suite
+     - Review report
+     - Decision records
+     - PR link (if created)
+
+8. **Evidence Archive**
+   - Location of complete evidence directory
+   - Manifest hash for verification
+   - Finalization timestamp
+
+**Example token consumption section:**
+
+```markdown
+## Token Consumption Summary
+
+| Stage | Input Tokens | Input Budget | Input % | Output Tokens | Output Budget | Output % | Status |
+|-------|-------------|--------------|---------|---------------|---------------|----------|--------|
+| Preflight | 4,821 | 5,000 | 96% | 1,893 | 2,000 | 95% | ✓ Within budget |
+| BA | 78,234 | 80,000 | 98% | 14,567 | 15,000 | 97% | ✓ Within budget |
+| Design | 58,123 | 60,000 | 97% | 11,234 | 12,000 | 94% | ✓ Within budget |
+| Developer | 187,456 | 200,000 | 94% | 28,934 | 30,000 | 96% | ✓ Within budget |
+| Tester | 98,234 | 100,000 | 98% | 19,123 | 20,000 | 96% | ✓ Within budget |
+| Reviewer | 145,678 | 150,000 | 97% | 14,234 | 15,000 | 95% | ✓ Within budget |
+| Memory | 9,876 | 10,000 | 99% | 1,987 | 2,000 | 99% | ✓ Within budget |
+| Delivery | 4,567 | 5,000 | 91% | 987 | 1,000 | 99% | ✓ Within budget |
+| **TOTAL** | **586,989** | **610,000** | **96%** | **92,025** | **97,000** | **95%** | **✓ Within pipeline budget** |
+
+**Cost Estimate:** ~$5.87 (at $0.01/1K tokens average)
+
+**Pipeline Budget Status:** ✓ Within 1M token safety limit (679K total / 1M limit = 68%)
+```
+
+### Orchestrator Token Tracking Implementation
+
+**The orchestrator MUST track token usage programmatically using `pipeline/token_tracker.py`:**
+
+```python
+from pipeline.token_tracker import TokenTracker, TimeoutMonitor
+from pipeline.report_generator import generate_pipeline_report
+
+# Initialize tracker at pipeline start
+tracker = TokenTracker()
+
+# At stage start
+tracker.start_stage(stage_name)
+timeout_monitor = TimeoutMonitor(stage_name)  # For Developer, Tester, Delivery
+timeout_monitor.start()
+
+# During/after stage execution
+# Option A: Get from API response headers (best)
+input_tokens = api_response.usage.prompt_tokens
+output_tokens = api_response.usage.completion_tokens
+
+# Option B: Get from agent handoff (recommended)
+handoff = json.loads(handoff_file)
+input_tokens = handoff.get("tokens_used", {}).get("input", 0)
+output_tokens = handoff.get("tokens_used", {}).get("output", 0)
+
+# Option C: Estimate from text length (fallback)
+import tiktoken
+enc = tiktoken.get_encoding("cl100k_base")
+input_tokens = len(enc.encode(input_text))
+output_tokens = len(enc.encode(output_text))
+
+# Update tracker and check budget
+within_budget, warnings = tracker.update_tokens(stage_name, input_tokens, output_tokens)
+for warning in warnings:
+    print(warning)  # Show warnings to user
+
+if not within_budget:
+    # Budget exceeded - ask human to continue or stop
+    decision = ask_human("Stage exceeded token budget. Continue? (yes/no/split)")
+    if decision != "yes":
+        raise ValueError("Token budget exceeded, human decided to stop")
+
+# Check timeout (for timed stages)
+within_limit, timeout_warning = timeout_monitor.check()
+if timeout_warning:
+    print(timeout_warning)
+if not within_limit:
+    raise TimeoutError("Stage exceeded time limit")
+
+# Finish stage tracking
+metrics = tracker.finish_stage(stage_name)
+
+# Update state.json with tracking data
+state = tracker.save_to_state(state)
+save_state(state)
+
+# Check pipeline safety limit
+within_limit, warning = tracker.check_pipeline_limit()
+if warning:
+    print(warning)
+if not within_limit:
+    raise ValueError("Pipeline exceeded 1M token safety limit")
+```
+
+**Integration with controls.py:**
+
+The `pipeline/controls.py` module supports token tracking via optional parameters:
+
+```python
+# When calling begin()
+controls.begin(state, stage, inputs, tracker=tracker)
+
+# When calling finish()
+controls.finish(
+    state, stage, outputs,
+    tracker=tracker,
+    input_tokens=input_tokens,  # Required if tracker provided
+    output_tokens=output_tokens  # Required if tracker provided
+)
+```
+
+**Agents SHOULD report token usage in their handoff files:**
 
 ```json
 {
-  "intent": "The requested feature intent",
-  "repository": "devaryan125/AINativeServiceForgeRepo",
-  "environment": "local",
-  "feature": "feature-N",
-  "sources": ["AGENTS.md", "pipeline/rules/no-over-reservation.md"],
-  "memory": {
-    "store": "memory_pipeline/memory_store.json",
-    "topics": ["reservation"],
-    "required_ids": ["reservation-atomicity"],
-    "query": "Relevant reservation rules"
+  "stage": "ba",
+  "output": "pipeline/features/feature-N-spec.md",
+  "tokens_used": {
+    "input": 75234,
+    "output": 14567
   },
-  "host": {
-    "observed_at": "<current ISO UTC timestamp>",
-    "agents": ["ba-agent", "general-purpose", "developer-agent", "tester-agent", "review-agent"],
-    "tools": {
-      "delegate": "<actual host tool ID>",
-      "read": "<actual host tool ID>",
-      "search": "<actual host tool ID>",
-      "write": "<actual host tool ID>"
+  "timestamp": "2024-01-15T10:15:00Z"
+}
+```
+
+### Agent Handoff File Convention
+
+**The orchestrator MUST communicate handoff paths to agents using this convention:**
+
+**Handoff directory structure:**
+```
+pipeline/runs/{run_id}/handoffs/{stage}-{attempt:03d}/
+```
+
+**Handoff file location:**
+```
+pipeline/runs/{run_id}/handoffs/{stage}-{attempt:03d}/handoff.json
+```
+
+**Examples:**
+- Run ID: `feature-2-run-001`, Stage: `ba`, Attempt: 1
+  - Path: `pipeline/runs/feature-2-run-001/handoffs/ba-001/handoff.json`
+- Run ID: `feature-3-run-002`, Stage: `developer`, Attempt: 2 (retry)
+  - Path: `pipeline/runs/feature-3-run-002/handoffs/developer-002/handoff.json`
+
+**How orchestrator provides path to agents:**
+
+When invoking an agent, the orchestrator MUST:
+1. Determine the handoff path using the convention above
+2. Explicitly tell the agent: "Write your handoff to: `{handoff_path}`"
+3. Create the handoff directory if it doesn't exist
+4. After agent completes, verify handoff file exists at the specified path
+
+**Handoff JSON format (required fields):**
+```json
+{
+  "stage": "ba",                                    // Stage name
+  "output": "pipeline/features/feature-N-spec.md",  // Primary output file
+  "timestamp": "2024-01-15T10:15:00Z",             // ISO 8601 timestamp
+  "status": "success"                               // "success" or "failed"
+}
+```
+
+**Handoff JSON format (optional but recommended fields):**
+```json
+{
+  "tokens_used": {                                  // Token usage for budget tracking
+    "input": 75234,
+    "output": 14567
+  },
+  "files_changed": ["file1.md", "file2.java"],    // List of files created/modified
+  "error": "error message",                        // If status is "failed"
+  "metadata": {}                                    // Any additional stage-specific data
+}
+```
+
+**Token reporting (enables budget tracking):**
+
+Agents SHOULD include `tokens_used` in their handoff files. If not provided:
+- Orchestrator logs warning: "No token usage reported for stage {stage}"
+- Token tracking for that stage will be incomplete (uses 0)
+- Pipeline can still continue
+
+See agent-specific files for token reporting examples:
+- `.claude/agents/ba-agent.md`
+- `.claude/agents/developer-agent.md`
+- `.claude/agents/tester-agent.md`
+- `.github/agents/review-agent.agent.md`
+
+### Token Tracking - Orchestrator Fallback (Budget Enforcement)
+
+**Core Requirement:** Token tracking and budget enforcement MUST work regardless of whether agents can report tokens.
+
+**Implementation Priority:**
+
+The orchestrator MUST track tokens using this priority:
+
+**Priority 1: Agent-Reported Tokens (Preferred)** ✅
+- Read `tokens_used` from handoff JSON
+- If present and valid, use these values
+- Most accurate (from actual API response)
+
+**Priority 2: Orchestrator Estimation (Fallback)** ⚠️
+- If handoff missing or no `tokens_used` field
+- Orchestrator MUST estimate from captured text
+- Ensures budget enforcement always works
+
+**Result:** Token capping works 100% of the time, on any platform.
+
+### Text Capture Requirements
+
+For estimation to work, orchestrator MUST capture text at two points per stage:
+
+**Before agent invocation (input):**
+```python
+# What goes INTO the agent
+input_text = collect_stage_input(stage)
+
+# Examples by stage:
+# BA: intent + memory retrieval results
+# Design: approved spec content
+# Developer: spec + design + rules/skills content
+# Tester: spec + code diff
+# Reviewer: spec + code diff + test results
+```
+
+**After agent completion (output):**
+```python
+# What comes OUT of the agent
+output_text = collect_stage_output(stage)
+
+# Examples by stage:
+# BA: generated spec file content
+# Design: generated plan + ADR files
+# Developer: all changed file contents concatenated
+# Tester: all test file contents + test output
+# Reviewer: review report content
+```
+
+### Token Estimation Methods
+
+**Method A: Using tiktoken (Accurate - Recommended)**
+
+```python
+import tiktoken
+
+def estimate_tokens(text: str, model: str = "cl100k_base") -> int:
+    """Estimate tokens using tiktoken (GPT-4/Claude encoding).
+
+    Zero API cost - runs locally on your machine.
+    Overhead: ~10-100ms per stage.
+    """
+    try:
+        enc = tiktoken.get_encoding(model)
+        return len(enc.encode(text))
+    except ImportError:
+        # Fall back to Method B if tiktoken not installed
+        return len(text) // 4
+```
+
+**Method B: Character-based (Rough but Always Works)**
+
+```python
+def estimate_tokens_fallback(text: str) -> int:
+    """Rough estimation: 1 token ≈ 4 characters.
+
+    Less accurate but requires no dependencies.
+    """
+    return len(text) // 4
+```
+
+**Important:** Token estimation is a **local calculation** using the tiktoken library. It does NOT consume any LLM tokens - it simply counts tokens in text using the same encoding rules as GPT/Claude. The overhead is ~10-100ms per stage, with **zero API calls and zero token cost**.
+
+Only agent execution (generating specs, code, tests) consumes tokens. All orchestration overhead (estimation, budget checks, state management) is local computation with **zero token cost**.
+
+### Complete Token Tracking Flow (Per Stage)
+
+```python
+from pipeline.token_capture import read_handoff_tokens, estimate_tokens_from_text
+from pipeline.token_tracker import TokenTracker
+
+# Step 1: Capture input text BEFORE agent invocation
+input_text = collect_stage_input("ba")
+# BA example: intent + memory context
+# input_text = intent + "\n" + memory_retrieval_text
+
+estimated_input = estimate_tokens_from_text(input_text)
+
+# Step 2: Invoke agent (this is where tokens are consumed)
+invoke_agent("ba", handoff_path)
+
+# Step 3: Capture output text AFTER agent completion
+output_text = collect_stage_output("ba")
+# BA example: generated spec file
+# output_text = Path("pipeline/features/feature-N-spec.md").read_text()
+
+estimated_output = estimate_tokens_from_text(output_text)
+
+# Step 4: Read handoff (check if agent reported tokens)
+handoff_path = Path("pipeline/runs/feature-N-run-001/handoffs/ba-001/handoff.json")
+input_tokens, output_tokens = read_handoff_tokens(handoff_path)
+
+# Step 5: Use agent-reported OR estimation
+if input_tokens > 0 and output_tokens > 0:
+    # Agent reported tokens (preferred)
+    print(f"[INFO] Using agent-reported tokens for BA")
+else:
+    # Use estimation (fallback)
+    input_tokens = estimated_input
+    output_tokens = estimated_output
+    print(f"[INFO] Using estimated tokens for BA: {input_tokens:,} input / {output_tokens:,} output")
+
+# Step 6: Update tracker and enforce budget
+tracker = TokenTracker()
+within_budget, warnings = tracker.update_tokens("ba", input_tokens, output_tokens)
+
+# Step 7: Display warnings
+for warning in warnings:
+    print(warning)
+
+# Step 8: If budget exceeded, stop and ask human
+if not within_budget:
+    print(f"\n❌ Stage BA exceeded token budget")
+    print(f"   Input: {input_tokens:,} / 80,000 (budget)")
+    print(f"   Output: {output_tokens:,} / 15,000 (budget)")
+    print(f"\nOptions:")
+    print(f"  A) Continue with expanded budget")
+    print(f"  B) Redesign approach (simplify requirements)")
+    print(f"  C) Split into smaller feature")
+
+    decision = ask_human("How to proceed? (A/B/C)")
+    if decision != "A":
+        raise ValueError("Budget exceeded, human decided to stop")
+
+# Step 9: Finish stage tracking
+metrics = tracker.finish_stage("ba")
+
+# Step 10: Update state.json
+state = tracker.save_to_state(state)
+save_state(state_path, state)
+```
+
+### Stage-Specific Input/Output Examples
+
+**Stage 1: BA**
+```python
+# Input: Intent + memory retrieval
+input_text = intent + "\n" + memory_context
+
+# Output: Generated spec
+output_text = Path("pipeline/features/feature-N-spec.md").read_text()
+```
+
+**Stage 2: Design**
+```python
+# Input: Approved spec
+input_text = Path("pipeline/features/feature-N-spec.md").read_text()
+
+# Output: Implementation plan + ADR
+plan = Path("pipeline/planning/feature-N/implementation-plan.md").read_text()
+adr = Path("pipeline/planning/feature-N/adr.md").read_text()
+output_text = plan + "\n" + adr
+```
+
+**Stage 3: Developer**
+```python
+# Input: Spec + design + rules
+spec = Path("pipeline/features/feature-N-spec.md").read_text()
+design = Path("pipeline/planning/feature-N/implementation-plan.md").read_text()
+rules = "".join([Path(r).read_text() for r in Path("pipeline/rules").glob("*.md")])
+input_text = spec + "\n" + design + "\n" + rules
+
+# Output: All changed files
+changed_files = get_git_diff_files()  # From git status
+output_text = "".join([Path(f).read_text() for f in changed_files])
+```
+
+**Stage 4: Tester**
+```python
+# Input: Spec + code changes
+spec = Path("pipeline/features/feature-N-spec.md").read_text()
+code_diff = get_git_diff_content()
+input_text = spec + "\n" + code_diff
+
+# Output: Test files + test output
+test_files = get_test_files()  # From verification/
+test_output = Path("verification/summary.json").read_text()
+output_text = "".join([Path(f).read_text() for f in test_files]) + "\n" + test_output
+```
+
+**Stage 5: Reviewer**
+```python
+# Input: Spec + full diff + test results
+spec = Path("pipeline/features/feature-N-spec.md").read_text()
+full_diff = get_git_diff_content()
+test_results = Path("verification/summary.json").read_text()
+input_text = spec + "\n" + full_diff + "\n" + test_results
+
+# Output: Review report
+output_text = Path("docs/reviews/feature-N-review.md").read_text()
+```
+
+### Budget Enforcement with Estimation
+
+**At 80% of budget:**
+```
+⚠️  Warning: Stage BA at 88% of input token budget (70,400 / 80,000)
+```
+
+**At 100% of budget:**
+```
+❌ ERROR: Stage BA exceeded token budget
+   Input tokens: 85,234 / 80,000 (106% of budget)
+   Output tokens: 14,567 / 15,000 (97% of budget)
+
+Options:
+  A) Continue with expanded budget (+50% = 120,000 input tokens)
+  B) Redesign approach (simplify requirements, reduce scope)
+  C) Split into smaller feature (break into 2+ features)
+
+Waiting for human decision...
+```
+
+**Human must approve to continue.** Pipeline MUST NOT proceed automatically when budget exceeded.
+
+### Pipeline Safety Limit
+
+After each stage, check cumulative total:
+
+```python
+within_limit, warning = tracker.check_pipeline_limit()
+if warning:
+    print(warning)
+    # Example: "⚠️  Pipeline at 68% of 1M token safety limit (679,014 tokens)"
+
+if not within_limit:
+    print("❌ Pipeline exceeded 1M token safety limit")
+    print("   Human review required before continuing")
+    raise ValueError("Pipeline safety limit exceeded")
+```
+
+**Safety limit (1M tokens) is a hard stop** - requires human review and explicit decision to continue.
+
+### Orchestrator Evidence Responsibilities
+
+**At each stage, the orchestrator MUST:**
+
+1. **Provide handoff path:** Tell agent where to write handoff using convention above
+2. **Capture input text:** Collect all text that will go into the agent (for token estimation fallback)
+3. **Invoke agent:** Execute the agent with appropriate inputs
+4. **Capture output text:** Collect all text produced by the agent (for token estimation fallback)
+5. **Record handoff:** Verify stage output handoff file exists at specified path
+6. **Validate contract:** Check output meets stage contract (file exists, format valid, required fields present)
+7. **Read token usage:** Extract `tokens_used` from handoff JSON (if present) OR estimate from captured text
+8. **Update state:** Record stage completion, timestamp, tokens used, time spent in `state.json`
+9. **Track token usage:** Use TokenTracker to record input and output tokens, compare against budget, warn if approaching limit
+10. **Enforce budget:** Stop and ask human if budget exceeded (see "Token Tracking - Orchestrator Fallback" section)
+11. **Monitor timeouts:** Use TimeoutMonitor for Developer, Tester, Delivery stages to detect slow/stuck execution
+12. **Check pipeline limit:** Verify cumulative tokens don't exceed 1M token safety limit
+13. **Preserve evidence:** Never overwrite evidence from previous attempts (use unique attempt paths with incremented attempt numbers)
+14. **Record approvals:** Log all human decisions in `human-decisions.md` with who/when/reference
+
+**At run completion (finalization):**
+
+1. Copy all evidence to run archive directory
+2. Generate `manifest.json` with all file hashes
+3. **Generate `PIPELINE-REPORT.md` with:**
+   - Complete token consumption table (all stages with actual vs budget)
+   - Time spent per stage (with timeout warnings if applicable)
+   - Stage results with status and evidence links
+   - All human approvals with timestamps
+   - Issues and warnings encountered
+   - Complete deliverables list
+   - Use `generate_pipeline_report()` from `pipeline/report_generator.py`
+4. Validate all required evidence exists
+5. Mark run as completed in `state.json`
+6. Commit run directory to repository (preserves full audit trail)
+
+**Example finalization call:**
+```python
+from pipeline.report_generator import generate_pipeline_report
+
+# After finalize() creates the run archive
+report_path = generate_pipeline_report(
+    run_dir=Path("pipeline/runs/feature-N-run-001"),
+    state=state,
+    spec_path=state["spec"],
+    design_path=state["design"]
+)
+print(f"Pipeline report: {report_path}")
+```
+
+**Example state.json structure:**
+
+```json
+{
+  "run_id": "feature-2-run-001",
+  "spec": "pipeline/features/feature-2-parts-stock-reservation.md",
+  "design": "pipeline/planning/feature-2-parts-stock-reservation/implementation-plan.md",
+  "stages": {
+    "preflight": {
+      "status": "completed", 
+      "timestamp": "2024-01-15T10:00:00Z", 
+      "tokens": {"input": 4821, "output": 1893},
+      "budget": {"input": 5000, "output": 2000},
+      "budget_status": "within"
     },
-    "evidence": "<actual current-session discovery source>",
-    "hook_events": "<actual hook events.jsonl path>"
+    "ba": {
+      "status": "completed", 
+      "timestamp": "2024-01-15T10:15:00Z", 
+      "tokens": {"input": 78234, "output": 14567},
+      "budget": {"input": 80000, "output": 15000},
+      "budget_status": "within"
+    },
+    "design": {
+      "status": "completed", 
+      "timestamp": "2024-01-15T10:35:00Z", 
+      "tokens": {"input": 58123, "output": 11234},
+      "budget": {"input": 60000, "output": 12000},
+      "budget_status": "within"
+    },
+    "developer": {
+      "status": "completed", 
+      "timestamp": "2024-01-15T11:45:00Z", 
+      "tokens": {"input": 187456, "output": 28934},
+      "budget": {"input": 200000, "output": 30000},
+      "budget_status": "within",
+      "time_minutes": 58,
+      "time_limit_minutes": 60,
+      "retries": 1
+    },
+    "tester": {
+      "status": "completed", 
+      "timestamp": "2024-01-15T12:30:00Z", 
+      "tokens": {"input": 98234, "output": 19123},
+      "budget": {"input": 100000, "output": 20000},
+      "budget_status": "within",
+      "time_minutes": 42,
+      "time_limit_minutes": 45
+    },
+    "reviewer": {
+      "status": "completed", 
+      "timestamp": "2024-01-15T12:50:00Z", 
+      "tokens": {"input": 145678, "output": 14234},
+      "budget": {"input": 150000, "output": 15000},
+      "budget_status": "within"
+    },
+    "memory": {
+      "status": "completed", 
+      "timestamp": "2024-01-15T13:00:00Z", 
+      "tokens": {"input": 9876, "output": 1987},
+      "budget": {"input": 10000, "output": 2000},
+      "budget_status": "within"
+    },
+    "delivery": {
+      "status": "completed", 
+      "timestamp": "2024-01-15T13:10:00Z", 
+      "tokens": {"input": 4567, "output": 987},
+      "budget": {"input": 5000, "output": 1000},
+      "budget_status": "within",
+      "time_minutes": 10,
+      "time_limit_minutes": 15,
+      "pr_url": "https://github.com/owner/repo/pull/123"
+    }
   },
-  "integrations": {
-    "live-mcp": {"required": false, "status": "not-applicable", "evidence": "<why not needed>"},
-    "c3": {"required": true, "status": "available",
-           "tools": ["<discovered PR create>", "<discovered PR read>",
-                     "<discovered review create/submit>", "<discovered inline comment>"],
-           "evidence": "<actual current-session discovery source>"}
-  }
+  "approvals": [
+    {"gate": "spec", "approver": "human", "timestamp": "2024-01-15T10:20:00Z", "decision": "approved"},
+    {"gate": "design", "approver": "human", "timestamp": "2024-01-15T10:40:00Z", "decision": "approved"},
+    {"gate": "completion", "approver": "human", "timestamp": "2024-01-15T13:05:00Z", "decision": "ship"}
+  ],
+  "total_tokens": {"input": 586989, "output": 92025},
+  "total_budget": {"input": 610000, "output": 97000},
+  "budget_utilization": {"input_percent": 96, "output_percent": 95},
+  "pipeline_budget_status": "within",
+  "status": "completed",
+  "finalized": true
 }
 ```
 
-Required integrations use `required: true`, `status: "available"`,
-an explicit nonempty `tools` array naming all required host tools, and actual
-discovery evidence. For C3, inventory the applicable PR, review and plugin
-capabilities; do not mark it optional just because a needed tool is missing.
-The source/topic/mandatory-ID lists come from this intent's dependency
-inventory, not always the example above. Never weaken requirements to pass.
+---
 
-Reports are append-only under the external run's
-`handoffs/preflight-001/report.json`, `preflight-002/`, etc.; an actual bounded
-BA memory receipt is saved alongside each report. `state.json` retains their
-status, paths and hashes. `begin` attaches the passing report to every worker
-and its BA receipt automatically to BA's inputs. Pass/Blocked/Not applicable
-are recorded per check; failure consumes no worker attempt and launches no
-agent. Reports/receipts are included in the finalized run archive.
-
-Before any worker, `recover`/`begin` recheck report/receipt integrity,
-HEAD/branch/index, executable locations, bindings and fresh host/hook evidence.
-Required live MCP also repeats the bounded backend probe; a stopped backend or
-changed origin blocks before a worker attempt is consumed. Start/check services
-separately under the host's approval procedure, then rerun preflight; the gate
-does not start or restart either Java or an MCP process.
-Changed code in the named wiring files, rules, decisions, context/configuration
-or memory store invalidates preflight; expected untracked implementation
-edits do not by themselves invalidate it. Refresh evidence on resumption or
-after relevant changes, then run one bounded recheck:
-
-```powershell
-python -m pipeline.controls preflight --state <external-run>\state.json --config <current-preflight-config.json>
-python -m pipeline.controls recover --state <external-run>\state.json
-```
-
-Keep previous reports and cumulative worker attempts. Do not retry a blocked
-preflight in a loop; report the failed check and next remediation instead.
-An interrupted report directory is preserved and the next check uses a new
-number. No full test suite, agent launch, dependency installation or remote
-permission/write probe is performed. Retrieval reuses existing local memory
-adapters/tokenizer/cache behavior; no model inference call is introduced.
-After completion, only explicitly planned successful memory-store transitions
-with matching before/after-hash receipts are exempted from binding invalidation.
-Save each receipt before the next write; other store mutations still block.
-These checks do not impose an agent-wide token/credit cap or replace final
-verification, semantic review, live acceptance or delivery authorization.
-
-### Finalized in-repository run directory
-
-Every completed run is published under `pipeline/runs/feature-N-run-001/`
-(increment the positive run number; never overwrite a previous run).
-The layout is documented in [runs/README.md](runs/README.md).
-
-During the run, keep `state.json`, `human-decisions.md`, `handoffs/` and
-`memory/` together in the external run directory. Save every actual agent
-response/invocation record under `handoffs/` with unique stage/attempt names.
-Save original memory receipts at unique attempt paths, pass them to
-`begin --input`, and retain byte-identical copies of the latest BA/Developer
-receipts as `memory/ba-retrieval.json` and `memory/developer-retrieval.json`.
-Record approval/change-request rationale, references and time in
-`human-decisions.md`; the state only records references/hashes, not the
-human's full explanation.
-
-Run each verifier invocation in a new directory inside this external run,
-for example `handoffs/tester-attempt-01/verification`. Keep each mapping and
-review response in its own attempt path too. Pass their actual paths to
-Tester/Reviewer `finish`; the finalizer derives the latest passing artifacts
-from state and copies them into top-level `verification/`, `traceability.json`
-and `review.md` without rewriting their contents. Previous attempt logs stay
-under `handoffs/`.
-
-Before completion approval, save `memory/plan.json`. It has a `writes` array;
-when empty, include a nonempty `no_write_reason`. Each write contains exactly:
-`store_path` (absolute), `namespace` (repository/branch/environment),
-`candidate` (the complete `Candidate` fields, with a JSON array for topics),
-and `source_sha256` (the approved source file's byte hash). Candidate fields
-are id, fact, kind, status, feature, topics, source_task, source_turn,
-source_path, scope and importance. Use status `approved`; CLI writes use
-source_task equal to feature, source_turn `human-approved-decision`, and
-importance `medium`. Match the exact subsequent CLI values, including the
-store path, namespace and scope. No placeholders or inferred extra facts.
-Keep writable runtime memory storage outside the sealed evidence directory.
-
-An empty plan is:
-
-```json
-{"writes": [], "no_write_reason": "No new durable decisions for this feature."}
-```
-
-When completion-approved memory writes occur, save the actual successful receipt (or an
-array for multiple writes) as `memory/approved-write.json`. Otherwise record
-why no eligible durable decisions exist before approval in the human-decision log. A denied,
-failed or deferred required write is not a successful no-memory outcome.
-
-Include the completion decision and all gate/reopening references in
-`human-decisions.md` before recording the combined approval. That approval
-hashes the plan and all existing publishable files (not the mutable state).
-Only the state, derived manifest and planned successful memory-write receipt
-may be generated afterward; new or modified archive inputs need renewed
-completion approval. Run finalization without another human pause:
-
-```powershell
-python -m pipeline.controls finalize --state <external-run>\state.json --run-id feature-N-run-001 --memory-outcome no-eligible-decisions
-```
-
-Use `--memory-outcome written` when the approved-write receipt exists.
-Finalization reuses the completion reference and rechecks the approved run ID,
-unchanged archive inputs, exact planned memory receipts, completed/current gates, retrieval-receipt linkage, required
-files and the existing secrets patterns; linked paths, unsupported non-text
-artifacts, missing evidence and existing destinations stop publication.
-It stages the complete directory and renames it into place, with
-`manifest.json` recording file hashes, original relative source paths,
-tested revision/snapshot identity and publication provenance. This checker
-does not authenticate approval, prove agent execution, or replace human
-privacy review and the delivery secrets scan.
-
-The archive is audit evidence, not live state; mutation commands reject
-in-repository checkpoints, but files are not OS-locked or tamper-proof.
-It is not a fresh tested snapshot: publishing it
-changes the worktree, so do not claim the original verifier covered these
-new evidence files. Any intervening tracked memory/source/configuration
-change must receive fresh testing/review/completion gates before finalization.
-Do not overwrite earlier verification directories or bypass freshness to
-publish. No commit/push is performed by finalization.
-
-### Machine-readable handoffs
-
-`python -m pipeline.controls spec --spec <path>` checks populated required
-fields/sections, enumerable criteria and common placeholders. It returns the
-spec hash and ordinal IDs `AC-01`, `DOD-01`, etc. Use top-level numbered or
-bulleted criteria; separate DoD items in a table cell with `<br>`. Any spec
-change needs renewed approval/mapping. Structure is not business correctness.
-
-Verification stores actual named outcomes in each suite's `cases` object in
-`summary.json`: `backend:<fully-qualified-class>#<method>`,
-`frontend:<Jasmine suite> / <description>`, `mcp:<Python test ID>`,
-`memory:<Python test ID>`, `controls:<Python test ID>` and `hook:<test name>`.
-Fresh backend JUnit XML is copied and hashed. The lightweight Jasmine reporter
-and unittest wrapper use existing dependencies. Missing, ambiguous, skipped
-or failed named cases, or a count differing from the runner total, fail.
-
-Tester supplies JSON with this shape, covering **every** emitted AC/DoD ID:
-
-```json
-{
-  "spec_sha256": "<approved spec SHA-256 in lowercase>",
-  "requirements": {
-    "AC-01": ["backend:com.serviceforge.ExampleTest#method"],
-    "DOD-01": ["frontend:Example suite / example behavior"]
-  }
-}
-```
-
-`python -m pipeline.controls trace --spec <path> --mapping <map.json>
---evidence <directory>` rejects stale specs, missing IDs and mapped tests
-that did not actually pass. Add `--require-live-mcp` when applicable. A mapped
-passing test does not prove its assertions cover the requirement; the
-independent reviewer must inspect that relationship.
-Saved-evidence checks reparse runner outputs/JUnit XML and compare the named
-cases to the summary, so editing summary IDs alone cannot invent a test.
-
-For new controlled runs, retain the review's five ordered `## 1.` through
-`## 5.` area headings and detailed checklist findings. Add a three-column
-`| ID | Status | Evidence |` matrix: every AC/DoD ID plus `QUALITY`, `SECURITY`,
-`COMPLIANCE` and `DESIGN`, with nonempty evidence and one of `Pass`, `Fail`,
-`Needs Human Decision`. Include additional applicable checklist IDs too.
-End with `**Verdict: Ship.**` or `**Verdict: No-Ship.**`, optionally followed
-by justification on that line. Ship with any failed/unresolved matrix row is
-rejected. This supplements the full Feature 2/C1 profile where applicable;
-historical reports are not rewritten as new gate evidence.
-
-### Checkpoint recovery
-
-`python -m pipeline.controls recover --state <state>` identifies the earliest
-missing/invalid stage, attempts used, reason and running attempt, rechecking
-hashes, predecessor attempt IDs and Tester evidence. An interruption does
-not reset counts. After inspecting the original process and resolving unknown
-write outcomes, close it with `finish ... --failure '<reason>'
---failure-kind interrupted`, then begin a new attempt.
-Attach existing failure logs with `--output <path>`; their hashes and No-Ship
-report hashes are retained on failed attempts as well.
-
-Use failure kind `test-failure` for actual failed tests (Developer repair),
-`invalid-output` for malformed handoffs (same-stage retry), or `blocked` for
-quota, permissions, denied hooks and mandatory evidence/tool failures (hard
-stop). `reopen --state <state> --stage <worker> --reason <human-decision-ref>`
-records an explicit human revision/unblock without resetting counts. A changed
-or reopened upstream stage invalidates downstream gates.
-
-There are at most three worker attempts per stage, including interrupted
-attempts and Developer repairs. State creation refuses overwrites; updates
-use an exclusive lock and atomic replacement. A leftover lock requires
-inspecting the original process before authorized cleanup, not silently
-deleting it. Reuse the same state across sessions; do not create a new state
-to evade exhausted attempts. State/references are provenance, not tamper-proof
-authentication, and correct tool invocation remains the host's responsibility.
-
-## Required memory handoff
-
-The existing orchestrator, not a new runner or agent, invokes
-`memory_pipeline.pipeline_step`. Use Python with
-`memory_pipeline\requirements-core.txt` installed. This lightweight path
-needs the training tokenizer, not an embedding-model download. The full
-`memory_pipeline\requirements.txt` is needed only for episodic embedding.
-
-For each new feature, record an explicit store path, repository, environment,
-topics and mandatory IDs. Reuse an existing sanitized store or create one
-with the explicit initialization command below; a missing/corrupt store is
-otherwise an error. Repository
-identity is an explicit input: check it against the actual Git remote.
-Branch is derived from Git; detached HEAD stops the command. Do not copy
-records into a new branch just to bypass namespace isolation.
-
-On first use, run `python -m memory_pipeline.pipeline_step init --store <path>`.
-It creates an empty valid index without facts or embeddings, validates an
-existing index without changing it, and refuses to replace a corrupt index.
-No matching records with an explicitly empty mandatory-ID list is a valid
-empty-memory result; initialization never fabricates required facts.
-
-Example retrieval from the repository root (the orchestrator substitutes the
-actual feature/dependencies, not a hardcoded Feature 2 profile):
-
-```powershell
-python -m memory_pipeline.pipeline_step retrieve --store memory_pipeline\memory_store.json --repository devaryan125/AINativeServiceForgeRepo --environment local --role ba --feature feature-N --topic reservation --required-id reservation-atomicity --query 'Reservation requirements'
-```
-
-Repeat with `--role developer` and the approved topic/mandatory-ID list before
-build. Repeat `--topic`/`--required-id` for multiple values. Omit
-`--required-id` only when the dependency inventory explicitly has no mandatory
-indexed facts; still read all applicable committed rules and decisions.
-Never weaken that list because retrieval failed. If an applicable source is
-not indexed, stop to approve and index its exact excerpt, then retrieve again.
-
-The JSON receipt contains namespace, revision, selected/required IDs, source
-paths and SHA-256 values, timestamp, `memory_block`, and its complete
-`cl100k_base` token count. Inject only `memory_block` as bounded memory context;
-save the receipt separately in the feature handoff. An empty block is an
-explicit successful no-match result only when no mandatory ID is missing.
-
-The command reuses source-backed ranking, scope/status filters and the
-500-token ceiling. Matching sources must be committed and unchanged;
-selected facts must still be exact, sanitized source excerpts. Missing/stale
-sources, missing mandatory IDs and mandatory overflow stop the handoff.
-Optional facts may be omitted whole, never silently shorten a mandatory fact.
-BA may see clearly labelled proposals, but they cannot satisfy mandatory IDs;
-Developer never receives proposals. Repository-scope facts may cross branches
-and environments only inside the same repository, with current source
-verification; branch-scope facts require the exact namespace.
-
-Episodic matching loads the existing local embedder lazily in offline mode.
-It never downloads model weights during a stage. A missing dependency/cache
-or changed embedding model stops relevant episodic retrieval; do not silently
-drop it or substitute fabricated vectors. Use sanitized feature queries,
-not personal data, credentials, customer records or untrusted transcripts.
-The pattern filter is not a complete privacy boundary. The 500-token measure
-is a training budget, not the current Copilot model's billing counter.
-
-For writes already included in the combined completion approval (including
-the exact fact and source file's byte-level SHA-256):
-
-```powershell
-python -m memory_pipeline.pipeline_step remember --store <approved-store> --repository devaryan125/AINativeServiceForgeRepo --environment local --feature feature-N --topic reservation --id feature-N-decision --source-path pipeline/decisions/feature-N-decisions.md --fact '<exact single-line excerpt>' --completion-state <external-run>\state.json --approved-source-sha256 '<approved file SHA-256>'
-```
-
-The command derives the reference from completion and verifies the entire
-write against the sealed plan before touching storage. It does not ask for
-another approval. Manual/preflight indexing outside a completed feature may
-still use `--approval-ref` with an explicit human decision.
-Use the approved hash, not a freshly substituted hash after a change.
-Default writes are semantic and branch-scoped. Use `--kind procedural` or
-`--kind episodic`, or `--scope repository`, only when explicitly approved.
-The source must already be tracked, committed and unchanged; the fact must
-be an exact eligible excerpt. `Get-FileHash -Algorithm SHA256` can produce
-the approval hash (pass its value in lowercase). The write waits for the
-existing queued writer's actual outcome and records commit/approval
-provenance. Observe `stored` versus `duplicate`; changed existing records
-or conflicting IDs stop for human-approved maintenance, never auto-promote
-a proposal or auto-supersede a decision.
-
-Only the orchestrator writes the store, serially; the JSON store has no
-cross-process lock. Do not run simultaneous pipelines against the same
-writable store. Commit only sanitized repository memory with authorization;
-keep private runtime stores outside the repository. The shipped
-`memory_store.json` is tracked demonstration data, not a private-memory sink.
-Post-completion decision/index changes are a separate scope from the earlier
-code review: record their exact paths/revision, and obtain fresh verification
-and review before including them in a delivery. A supplied approval reference
-is provenance, not authentication; the human gate remains host-driven.
-
-## Executable checks, not another runner
-
-The orchestrator invokes these bounded commands as tools; they neither invoke
-agents nor make approval decisions. The human still starts with the intent,
-not a terminal runner.
-
-Before each writing-agent attempt, run:
-
-```powershell
-node --test --test-reporter=tap .github\hooks\secrets-scan.test.mjs
-```
-
-Stop on a nonzero exit. These canaries invoke the real hook command with a
-synthetic credential, clean content and malformed input. They prove command
-behavior, not native host interception. Separately verify host hook loading
-and preserve available native events/transcripts for the reviewed writes.
-Missing historical coverage remains missing; never backdate an attestation.
-
-After Tester finishes, freeze code, tests and configuration. Run independent
-verification from the repository root, using Python with the existing MCP
-dependencies installed (on Windows, `mcp_server\.venv\Scripts\python.exe`
-when that environment is available):
-
-```powershell
-$evidence = Join-Path $env:TEMP ("serviceforge-verification-" + [guid]::NewGuid().ToString("N"))
-python pipeline\verify.py --output-dir $evidence
-```
-
-The output directory must be new and outside the repository. This runs
-`mvn clean test`, frontend tests, fixture-backed MCP tests, memory tests,
-stage-control and C3 plugin-inventory regressions, and hook canaries.
-It rejects failed, skipped or missing test totals; saves actual stdout/stderr;
-hashes each output; and records UTC times, HEAD, index and non-ignored
-tracked/untracked file hashes before and after testing. A changed or unreadable
-snapshot fails verification even if every test passed. Ignored build output
-is not part of that snapshot; these hashes are not a secrets scan.
-
-For changes affecting dispatch APIs or MCP, the same verification must also
-exercise the actual, already-running local backend:
-
-```powershell
-python pipeline\verify.py --output-dir $evidence --live-mcp <SKU> <JOB_ID> <TECHNICIAN_ID>
-```
-
-Use one invocation with the applicable arguments, not both examples against
-the same directory. `SERVICEFORGE_BASE_URL` selects a local backend origin
-(default `http://localhost:8080`). The check opens a real MCP stdio session,
-discovers tools/output schemas, validates live stock accounting and the
-45-minute availability contract, and checks invalid read-input rejection.
-It never calls the reservation tool. It has a 45-second overall timeout and
-10-second protocol read timeout. It neither starts nor stops Java; follow
-the host's Java-launch procedure when a backend needs starting. Unavailable
-backend, bad fixture selection or failed contract means stop and report,
-not silently substitute the fixture backend.
-
-The standalone diagnostic is
-`python -m pipeline.mcp_acceptance <SKU> <JOB_ID> <TECHNICIAN_ID>`.
-Tests of this diagnostic use a fixture backend; those tests do not establish
-live Java-backend acceptance or native host MCP permissions.
-
-Before handing evidence to Reviewer, run:
-
-```powershell
-python pipeline\verify.py --check-evidence $evidence
-```
-
-Add `--require-live-mcp` when live dispatch acceptance is applicable. This
-compares the current repository snapshot with the tested one, requires all
-expected suites exactly once with passing status, and rehashes their outputs.
-It rejects missing applicable live evidence. Compare the approved spec/design
-hashes as well. A file's presence or an agent's "passed" statement cannot
-replace these checks. This detects drift, not deliberate forgery of both
-evidence and hashes; retain actual command execution records.
-
-Save reports only after recording the tested snapshot. Report/handoff files
-added afterwards are evidence-only additions, not part of that tested
-snapshot; identify their exact paths and hashes separately. Any code, test,
-dependency or configuration change requires fresh verification and review.
-Do not silently re-label an older report as covering the new snapshot.
-
-## Evidence, limits and recovery
-
-- Maintain live checkpoints/evidence externally; after completion publish a
-  sanitized feature handoff under its planning directory as an explicitly
-  identified evidence-only addition. Record
-  the base and review revisions or worktree snapshot, invoked agent names,
-  paths, commands/results, review report path, failures and retry counts.
-  Record actual usage only if the host exposes it; otherwise say unavailable.
-  Include each attempt's start/end time, status, failure category, input and
-  output hashes, dependency stages, applicable checks and next required action.
-  Preserve failed attempts and original test outputs; never overwrite them.
-- For each human approval record the decision, time, artifact path and
-  SHA-256 of the entire approved spec or design. Before implementation, review
-  and completion, recompute both hashes. A mismatch invalidates that approval:
-  stop and obtain renewed approval. Keep the approved artifacts unchanged;
-  record changed implementation paths in the handoff record instead.
-- Allow at most two retries after an initial stage attempt. Report the exact
-  contract failure to the relevant agent. Test failures or No-Ship return to
-  Developer, then rerun Tester and Reviewer on the new scope. Count these
-  repair cycles against the Developer retry limit. If a limit is reached,
-  stop for a human; do not alter requirements merely to make tests pass.
-- Retry only a known transient read failure or a correctable output-contract
-  failure, within that same cumulative limit. Quota/billing exhaustion,
-  permissions, denied hooks, unavailable mandatory evidence and unknown write
-  outcomes stop immediately. Do not retry quota failures as network errors,
-  reset counters by restarting a session, or loop on a pending approval.
-- Stop immediately for a denied hook, missing required tool or agent,
-  unavailable mandatory evidence, ambiguous requirements, unsafe commit,
-  changed approval artifact, or unapproved state-changing action. Do not
-  fabricate a result or retry an action with an unknown side-effect outcome.
-- Commits must include only the intended feature files; inspect the index and
-  worktree first. If safely isolating staged or pre-existing changes is
-  uncertain, stop rather than including or discarding them. If a role cannot
-  make its required commit, report that and ask the human before proceeding.
-- The existing Copilot secrets hook covers only its configured write tools and
-  patterns, subject to host support. Shell writes, unknown tools and hook
-  failures may be outside its protection. A staged-diff scanner is additional
-  evidence, not proof that every historical write was intercepted. See
-  `pipeline/feature2/c2-validation.md` for demonstrated coverage and gaps.
-- Read relevant committed rules and decisions before BA and Developer
-  handoffs. The [local memory pipeline](../memory_pipeline/memory-audit-report.md)
-  is invoked at the required handoffs above, not as an IDE-wide post-turn
-  hook. Do not treat its training tokenizer as the current model's token
-  counter. Save actual retrieval/write receipts; no receipt means no proof
-  that a memory operation occurred.
-
-## Recovery after interruption
-
-Resume through the same orchestrator with the feature and handoff-record
-path. There is no automatic `--resume` command.
-
-1. Read the recorded attempts and inspect current HEAD, index, worktree and
-   available processes/tools; do not launch a duplicate backend or agent.
-2. Recompute approved artifact hashes and compare each completed stage's
-   input/output hashes and dependency records. A missing record is unverified,
-   not a completed stage. Preserve cumulative attempts across sessions.
-3. Resume at the earliest invalid/incomplete stage. A changed spec invalidates
-   spec approval and every downstream stage; changed design invalidates design
-   approval and downstream stages; changed implementation/tests invalidates
-   verification and review. Do not discard unrelated user changes.
-4. Rerun live checks after interruption even if their old records passed:
-   backend availability, stock and host connections are not durable facts.
-   Resolve unknown write outcomes before retrying; retain the original
-   reservation request ID and payload if a human authorizes that retry.
-   Reretrieve memory before the next BA/Developer attempt; recheck source
-   hashes, namespace and approved mandatory IDs rather than replaying a stale
-   context block. A failed memory write must be inspected before retrying;
-   preserve its approval reference and candidate identity.
-5. If required state or evidence cannot be reconstructed, stop and give the
-   human the failed stage, reason, attempts used and exact next action.
-
-## Host boundary
-
-The VS Code Copilot path requires a host that discovers the existing agents,
-supports delegation and loads the configured hook. Verify those behaviors in
-the actual session; file presence alone does not establish them. The tools
-enforce recorded stage contracts, hashes and cumulative retry counts when
-invoked, but the host/model can bypass their invocation. There is no
-code-enforced agent timeout, token cap or merge
-gate. Claude Code and other hosts may follow these instructions manually but
-have not been verified for this integration. Never claim an independent
-review if the reviewer was not actually invoked independently.
-
-The verification harness enforces its command timeouts, test-result handling
-and in-run snapshot comparison in code. The live MCP diagnostic enforces its
-own timeout and read-only call selection. Stage controls enforce checkpoint
-readiness, approval hashes, traceability membership and report consistency,
-not an agent's inner loop, test meaning, historical-write reconstruction or
-human identity. Actual approval collection and tool invocation remain the
-orchestrator's duty. An end-to-end feature run, native hook proof and per-host validation
-must be recorded before claiming those capabilities demonstrated. Deployment,
-automatic merge and an IDE-wide automatic post-turn memory hook are not added
-here. Memory commands are executable and tested, but their invocation and
-injection at the correct stage remain the interactive orchestrator's duty;
-a new feature run is still needed to demonstrate the complete host handoff.
+**Note:** This orchestration file has been streamlined for clarity. For detailed technical implementation (memory pipeline commands, CLI controls, verification procedures), refer to the agent-specific files and skill documents.

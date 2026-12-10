@@ -4,8 +4,18 @@ Read `AGENTS.md` at the repo root first — it is the tool-agnostic entry point 
 
 ## The pipeline
 
-Any "develop this feature: `<intent>`" request must go through
-`pipeline/orchestration.md`. In a supported VS Code Copilot session, act as
+**UNIVERSAL TRIGGER** (works across all AI platforms):
+
+Any of these trigger phrases:
+- **"develop this feature: `<intent>`"** (primary)
+- "build this feature: `<intent>`"
+- "implement this feature: `<intent>`"
+- "create this feature: `<intent>`"
+- "add this feature: `<intent>`"
+
+...must go through `pipeline/orchestration.md`. See [`.ai-instructions.md`](.ai-instructions.md) for the complete platform-agnostic trigger specification.
+
+In a supported VS Code Copilot session, act as
 the orchestrator described there and coordinate the existing agents and human
 gates. Do not jump straight to writing code or claim agent invocation merely
 because these instructions exist.

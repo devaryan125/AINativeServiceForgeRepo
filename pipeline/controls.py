@@ -16,6 +16,8 @@ import tempfile
 from memory_pipeline.pipeline_step import committed_source
 from memory_pipeline.core import MemoryError as SourceMemoryError
 from pipeline.verify import ROOT, check_evidence, command
+from pipeline.token_tracker import TokenTracker
+from pipeline.report_generator import generate_pipeline_report
 
 
 STAGES = ("ba", "spec-approval", "design", "design-approval", "developer", "tester", "reviewer", "completion")
@@ -343,7 +345,7 @@ def append(state, stage, inputs, status):
     return entry
 
 
-def begin(state, stage, inputs=(), root=ROOT):
+def begin(state, stage, inputs=(), root=ROOT, tracker=None):
     readiness = recover(state, root)
     if stage not in WORKERS or readiness["next_stage"] != stage or readiness["blocked"]:
         raise ValueError(f"Cannot begin {stage}: {readiness}")
@@ -357,7 +359,18 @@ def begin(state, stage, inputs=(), root=ROOT):
     if stage == "ba":
         report = json.loads(Path(report_path).read_text(encoding="utf-8"))
         required.append(report["memory"]["receipt"])
-    return append(state, stage, hashes([*required, *inputs]), "running")
+
+    # Start token tracking if tracker provided
+    if tracker:
+        tracker.start_stage(stage)
+
+    entry = append(state, stage, hashes([*required, *inputs]), "running")
+
+    # Initialize stage metrics
+    entry["start_time"] = datetime.now(timezone.utc)
+    entry["retries"] = len([e for e in state["attempts"][stage] if e["id"] != entry["id"]])
+
+    return entry
 
 
 def memory_plan(path):
@@ -617,10 +630,20 @@ def reopen(state, stage, reason):
 
 
 def finish(state, stage, outputs=(), *, evidence=None, mapping=None, report=None,
-           failure=None, failure_kind="invalid-output", root=ROOT):
+           failure=None, failure_kind="invalid-output", root=ROOT, tracker=None,
+           input_tokens=0, output_tokens=0):
     entry = latest(state, stage)
     if stage not in WORKERS or entry is None or entry["status"] != "running":
         raise ValueError("No matching running attempt; use begin before invoking the agent")
+
+    # Calculate stage duration
+    start_time = entry.get("start_time")
+    if start_time:
+        if isinstance(start_time, str):
+            start_time = datetime.fromisoformat(start_time.replace("Z", "+00:00"))
+        duration_seconds = (datetime.now(timezone.utc) - start_time).total_seconds()
+        entry["time_minutes"] = round(duration_seconds / 60, 1)
+
     try:
         entry["outputs"] = hashes(outputs)
         if failure:
@@ -666,10 +689,28 @@ def finish(state, stage, outputs=(), *, evidence=None, mapping=None, report=None
         raise
     finally:
         entry["finished_at"] = datetime.now(timezone.utc).isoformat()
+
+        # Finish token tracking if tracker provided
+        if tracker and input_tokens > 0:
+            within_budget, warnings = tracker.update_tokens(stage, input_tokens, output_tokens)
+            for warning in warnings:
+                print(f"[TOKEN WARNING] {warning}", file=sys.stderr)
+            metrics = tracker.finish_stage(stage)
+
+            # Update state with token tracking data
+            state = tracker.save_to_state(state)
+
+            # Check pipeline safety limit
+            within_limit, limit_warning = tracker.check_pipeline_limit()
+            if limit_warning:
+                print(f"[PIPELINE WARNING] {limit_warning}", file=sys.stderr)
+            if not within_limit:
+                raise ValueError(f"Pipeline safety limit exceeded (1M tokens)")
+
     return entry
 
 
-def finalize(state_path, run_id, decision_ref, memory_outcome, root=ROOT):
+def finalize(state_path, run_id, decision_ref, memory_outcome, root=ROOT, generate_report=True):
     root = Path(root).resolve()
     state_path = Path(state_path).resolve()
     source = state_path.parent
@@ -808,6 +849,20 @@ def finalize(state_path, run_id, decision_ref, memory_outcome, root=ROOT):
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(content)
             os.rename(staged, destination)
+
+    # Generate PIPELINE-REPORT.md if requested
+    if generate_report:
+        try:
+            report_path = generate_pipeline_report(
+                run_dir=destination,
+                state=state,
+                spec_path=state["spec"],
+                design_path=state["design"]
+            )
+            print(f"[INFO] Pipeline report generated: {report_path}", file=sys.stderr)
+        except Exception as exc:
+            print(f"[WARNING] Failed to generate pipeline report: {exc}", file=sys.stderr)
+
     return {"archive": str(destination), "files": len(contents), "memory_outcome": memory_outcome,
             "note": "Evidence-only publication; archive state is not a live checkpoint or a new tested snapshot"}
 

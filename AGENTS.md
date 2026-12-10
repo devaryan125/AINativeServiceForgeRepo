@@ -22,7 +22,18 @@ npm start                    # serves http://localhost:4200
 
 ## The one rule every agent follows here
 
-**"Develop this feature" is a standing instruction, not a one-off prompt.** Whenever anyone (human or agent) says "develop this feature: <intent>", the work must go through the pipeline defined in **[`pipeline/orchestration.md`](pipeline/orchestration.md)** — BA → Developer → Tester, in that order, with the relevant skills and rules loaded dynamically. Do not skip straight to writing code.
+**"develop this feature" is a standing instruction, not a one-off prompt.** 
+
+Whenever anyone (human or agent) says:
+- **"develop this feature: <intent>"** (primary trigger)
+- "build this feature: <intent>"
+- "implement this feature: <intent>"
+- "create this feature: <intent>"
+- "add this feature: <intent>"
+
+...the work must go through the pipeline defined in **[`pipeline/orchestration.md`](pipeline/orchestration.md)** — BA → Developer → Tester, in that order, with the relevant skills and rules loaded dynamically. Do not skip straight to writing code.
+
+**For AI Agents**: This trigger works identically across Claude, Copilot, CodeMie, and all AI platforms. See [`.ai-instructions.md`](.ai-instructions.md) for the complete platform-agnostic specification.
 
 ## Where things live
 

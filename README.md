@@ -59,7 +59,61 @@ for setup and limitations.
 
 ## For anyone directing an AI coding agent in this repo
 
-Start at **[`AGENTS.md`](AGENTS.md)**. It's the entry point for Claude Code, GitHub Copilot, Codex, or any equivalent tool, and it points to everything else: the orchestration pipeline, the agent role definitions, the skills, and the feature specs.
+**🚀 Quick Start - Universal Trigger (Works with ALL AI platforms AND command-line):**
+
+**Option 1: Conversational AI (Claude, Copilot, CodeMie, etc.)**
+
+To develop a new feature, simply say to your AI assistant:
+
+```
+develop this feature: <what you want to build>
+```
+
+**Option 2: Command Line (Bash, PowerShell, CMD, etc.)**
+
+To develop a new feature from your terminal:
+
+```bash
+# Natural prompt format (recommended - same as AI!):
+python -m pipeline.forge "develop this feature: <what you want to build>"
+
+# Or using wrapper scripts:
+./forge "develop this feature: <what you want to build>"           # Linux/Mac
+forge.bat "develop this feature: <what you want to build>"         # Windows CMD  
+./forge.ps1 "develop this feature: <what you want to build>"       # PowerShell
+
+# Alternative command format:
+python -m pipeline.forge develop "<what you want to build>"
+```
+
+This trigger works identically with:
+- ✅ Claude (Claude Code, Chat, API)
+- ✅ GitHub Copilot (VS Code, CLI, Chat)
+- ✅ CodeMie (all variants)
+- ✅ Any LLM-based coding assistant
+- ✅ **Command-line interface (NEW!)** - See below
+
+**Alternative trigger phrases** (all equivalent):
+- `build this feature: <intent>`
+- `implement this feature: <intent>`
+- `create this feature: <intent>`
+- `add this feature: <intent>`
+
+**What happens next:**
+The AI will automatically follow a complete orchestration pipeline:
+Preflight → BA (spec) → Design → Developer → Tester → Reviewer → Delivery
+
+You'll approve at 3 key points: Spec, Design, and Completion.
+
+💻 **For command-line users:** See [`CLI_DOCUMENTATION.md`](CLI_DOCUMENTATION.md) for terminal usage.
+
+📖 **For complete details, start at [`AGENTS.md`](AGENTS.md)** - the universal entry point for all AI tools.
+
+📋 **Quick reference:** See [`QUICK_REFERENCE.md`](QUICK_REFERENCE.md) for trigger examples and stage flow.
+
+🔧 **For AI developers:** See [`AI_PLATFORM_INTEGRATION.md`](AI_PLATFORM_INTEGRATION.md) for integration guide.
+
+📝 **Trigger specification:** See [`.ai-instructions.md`](.ai-instructions.md) for the complete platform-agnostic spec.
 
 ## What's deliberately here
 

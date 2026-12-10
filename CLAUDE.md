@@ -12,10 +12,21 @@ This repo defines three subagents under `.claude/agents/`, matching the roles in
 - `developer-agent` — implements a committed spec into working code, loading the relevant skills and rules.
 - `tester-agent` — writes and runs tests against a spec's Definition of Done.
 
+**UNIVERSAL TRIGGER** (works across all AI platforms):
+
+Any of these phrases trigger the orchestration pipeline:
+- **"develop this feature: <intent>"** (primary)
+- "build this feature: <intent>"
+- "implement this feature: <intent>"
+- "create this feature: <intent>"
+- "add this feature: <intent>"
+
+See [`.ai-instructions.md`](.ai-instructions.md) for the complete platform-agnostic specification.
+
 Invoke them the way you'd invoke any Claude Code subagent, e.g.:
 
 ```
-"Develop this feature: <intent>" 
+"develop this feature: <intent>" 
 → Claude Code should route this through ba-agent, then developer-agent, then tester-agent,
   per pipeline/orchestration.md — not write code directly.
 ```
