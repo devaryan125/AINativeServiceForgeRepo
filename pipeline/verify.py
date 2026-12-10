@@ -229,7 +229,8 @@ def main():
         ("memory", ROOT, None, [sys.executable, "-m", "pipeline.unittest_run",
                                "memory_pipeline.test_pipeline", "memory_pipeline.test_pipeline_step", "-v"]),
         ("controls", ROOT, None, [sys.executable, "-m", "pipeline.unittest_run", "pipeline.test_controls",
-                                 "pipeline.test_verify", "pipeline.test_mcp_acceptance", "pipeline.test_preflight", "-v"]),
+                                 "pipeline.test_verify", "pipeline.test_mcp_acceptance", "pipeline.test_preflight",
+                                 "pipeline.test_c3", "-v"]),
     ]
     if args.live_mcp:
         suites.append(("mcp-live", ROOT, None,

@@ -102,16 +102,125 @@ are instructions, not a code-enforced runner or proof of host behavior.
    human gate, after spec and design. Do not
    create a PR, push, merge, or perform a state-changing MCP action without a
    separate explicit authorization. Never merge automatically.
-10. **Apply the completion-approved memory plan.** Execute only the exact
+10. **Delivery.** After a Ship review and completion approval, record the
+    separate draft-PR authorization and delivery outcome as described below.
+    No-Ship may take the separately approved draft-only exception below,
+    without marking review or completion passed. Failed tests do not proceed
+    to delivery.
+11. **Apply the completion-approved memory plan.** Execute only the exact
     durable, sanitized writes included in completion approval; do not ask for
     a second approval or infer new facts. Sources must already be committed
     and unchanged; committing still needs separate authorization. Save each
     actual receipt. An unexpected fact, changed source, denied/failed write
     or required scope change stops execution for a human decision.
-11. **Finalize the run directory.** Follow the publication contract below to
+12. **Finalize the run directory.** Follow the publication contract below to
     preserve the completed run under `pipeline/runs/feature-N-run-001/`.
     Reuse completion approval; there is no separate publication pause.
     Publication is an evidence-only addition, not an automatic commit.
+
+### GitHub delivery stage
+
+The independent reviewer decides Ship/No-Ship before PR creation, from the
+tested local revision and evidence. A failed test or missing/blocked
+verification stops before review and delivery. A No-Ship review normally
+returns to Developer. After passing tests and a completed No-Ship review, a
+human may separately authorize a draft labelled `[No-Ship]` for inspection.
+This exception does not pass the review, completion, memory or archive gates.
+Unresolved security findings, a failed/missing exact-diff secrets scan, stale
+evidence, missing permissions or unresolved provenance still stop delivery.
+
+For Ship, delivery follows the combined completion decision and precedes
+memory writes and run finalization. Use the explicitly invoked
+`.github/skills/create-pr/SKILL.md` to propose a draft PR for the exact
+reviewed remote diff. Use `.github/skills/publish-pr-review/SKILL.md` to
+propose and publish its independent checklist review. Each remote action
+requires separate explicit authorization as described in the skill. The
+orchestrator fetches PR evidence and performs approved GitHub writes; the
+existing `review-agent` retains read/search-only access. Recheck revisions,
+preserve the review response, and verify the resulting PR and review on
+GitHub. Missing evidence or a No-Ship verdict is not approval. Neither
+skill pushes or merges, and neither replaces the feature completion gate.
+Commit and push, when needed, need their own authorization before delivery;
+the exact committed PR files must match the tested snapshot.
+
+GitHub checks start only after the PR exists. Record their observed status
+and the separately approved review publication. Pending or failed GitHub
+checks do not become local passes; failure requires human triage and repair
+or a fresh valid run. A passing GitHub result does not turn a No-Ship
+review into Ship. Report checks as passed only when all required PR checks
+for the approved head have passed; missing checks are not passes. Merge
+remains a separate human decision.
+
+#### Recording delivery
+
+New controlled runs require the delivery stage; older checkpoints without
+the delivery requirement retain their previous behavior. Delivery attempts
+are recorded separately in the external `state.json`, so the No-Ship
+exception never alters the failed reviewer attempt or enables normal
+completion. For a Ship run, `recover` points to delivery after completion
+until an approved PR review recommends Ship and GitHub checks pass. A
+No-Ship PR review or failed checks blocks the normal run; retain the draft
+and ask a human rather than automatically merging or retrying remote writes.
+
+Before PR creation, save a proposal JSON outside the repository. `base_sha`
+and `head_sha` are full lowercase commit IDs, and `scan_report` names an
+external JSON file:
+
+```json
+{
+  "repository": "owner/repository", "base": "base-branch", "head": "head-branch",
+  "base_sha": "<base commit>", "head_sha": "<head commit>",
+  "title": "<approved title>", "body": "<approved body>",
+  "draft": true, "verdict": "Ship", "scan_report": "<external scan.json>"
+}
+```
+
+The scan report contains `status: "passed"`, the same `base_sha` and
+`head_sha`, and `evidence` and `evidence_sha256` for the actual nonempty
+external exact-diff scan output. For No-Ship, set `verdict` to `"No-Ship"`
+and label both title and body; the title begins `[No-Ship]`. Show the exact
+proposal, findings and limits to the human, then record their explicit
+decision before invoking GitHub:
+
+```powershell
+python -m pipeline.controls delivery-authorize --state <external-state.json> --proposal <external-proposal.json> --decision-ref <human-decision>
+```
+
+The C3 preflight must be explicitly required and passing before delivery;
+declaring it not applicable does not authorize GitHub actions. The control
+rechecks prior gates, verifies the report and scan evidence
+hashes, requires the tested HEAD and compares each PR-diff file against the
+tested snapshot. It validates recorded scan metadata, not the scanner's
+identity or the truth of a supplied report; the orchestrator must run and
+inspect an appropriate scanner and independently verify remote base/head,
+tool permissions and approval. It does not create, commit or push anything.
+
+After the actual GitHub action, save an external result JSON containing the
+approved `repository`, `base`, `head`, `base_sha`, `head_sha`, `title` and
+`body`, plus `draft: true`, `pr_url`,
+`github_checks` (`"pending"`, `"passed"` or `"failed"`), `review`
+(`"not-submitted"` or `"submitted"`), and `readback` plus
+`readback_sha256` for nonempty actual GitHub readback evidence. A submitted
+review additionally needs `review_verdict` (`"Ship"` or `"No-Ship"`),
+`review_url` and `review_approval_ref` from the separate human approval.
+Record it with:
+
+```powershell
+python -m pipeline.controls delivery-record --state <external-state.json> --result <external-result.json>
+```
+
+Use a new result file for each subsequent GitHub readback; retain earlier
+results unchanged. Record an interrupted or ambiguous operation instead with
+`delivery-record --state <external-state.json> --failure <reason>`. Inspect
+GitHub for an existing PR or pending review before any newly authorized
+attempt; never silently retry. The controls hash supplied evidence but do not
+authenticate the human or call GitHub, so actual host actions and readbacks
+remain the orchestrator's responsibility.
+
+Delivery proposals, scan outputs and GitHub readbacks remain outside the
+repository. A finalized Ship archive includes their hashes/references in its
+state, not copies of those later artifacts. A No-Ship exception remains an
+external incomplete run; it is not published as a completed archive.
 
 ## Deterministic stage gates
 
@@ -180,7 +289,7 @@ current Pass report. There are exactly these checks:
 | `native-hook` | Latest supplied hook JSONL event: recent timestamp, scanned write, no findings, no-objection and argument hash | Missing/stale/malformed/denied event; a config file or canary alone is not enough |
 | `ba-memory` | Actual BA retrieval: store/schema, namespace, committed unchanged sources, mandatory IDs, 500-token block | Missing/corrupt store, stale source, mandatory fact/budget failure; valid empty memory is allowed |
 | `live-mcp` | Explicit applicability matching `--require-live-mcp`, required host tool inventory/evidence, and a read-only local backend policy probe | Missing tools, unreachable/slow backend, redirect/non-200 response, invalid JSON/schema or a policy other than the required 45 minutes; no backend launch or reservation |
-| `c3` | Explicit applicability plus required C3 tool inventory/evidence | Required but unavailable/not verified; no PR/review/plugin write probe |
+| `c3` | Required for new delivery runs; C3 tool inventory/evidence | Required but unavailable/not verified; no PR/review/plugin write probe |
 
 Optional integrations must explicitly say `not-applicable` with a reason;
 missing/unknown required capabilities never become Pass. The host inventory
@@ -231,12 +340,15 @@ Configuration shape (substitute real observed values and paths):
   },
   "integrations": {
     "live-mcp": {"required": false, "status": "not-applicable", "evidence": "<why not needed>"},
-    "c3": {"required": false, "status": "not-applicable", "evidence": "<why not needed>"}
+    "c3": {"required": true, "status": "available",
+           "tools": ["<discovered PR create>", "<discovered PR read>",
+                     "<discovered review create/submit>", "<discovered inline comment>"],
+           "evidence": "<actual current-session discovery source>"}
   }
 }
 ```
 
-Required integrations instead use `required: true`, `status: "available"`,
+Required integrations use `required: true`, `status: "available"`,
 an explicit nonempty `tools` array naming all required host tools, and actual
 discovery evidence. For C3, inventory the applicable PR, review and plugin
 capabilities; do not mark it optional just because a needed tool is missing.
@@ -551,7 +663,7 @@ python pipeline\verify.py --output-dir $evidence
 
 The output directory must be new and outside the repository. This runs
 `mvn clean test`, frontend tests, fixture-backed MCP tests, memory tests,
-stage-control regressions and hook canaries.
+stage-control and C3 plugin-inventory regressions, and hook canaries.
 It rejects failed, skipped or missing test totals; saves actual stdout/stderr;
 hashes each output; and records UTC times, HEAD, index and non-ignored
 tracked/untracked file hashes before and after testing. A changed or unreadable

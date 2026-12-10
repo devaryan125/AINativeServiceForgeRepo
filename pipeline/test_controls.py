@@ -2,6 +2,7 @@ import io
 import json
 from pathlib import Path
 import shutil
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -55,7 +56,8 @@ class ControlsTest(unittest.TestCase):
         self.code = self.root / "implementation.txt"
         self.code.write_text("implementation", encoding="utf-8")
         self.state_path = self.directory / "state.json"
-        self.state = controls.initialize_state(self.state_path, self.spec, self.design, root=self.root)
+        self.state = controls.initialize_state(self.state_path, self.spec, self.design, root=self.root,
+                                               require_delivery=False)
         # These tests isolate stage contracts; test_preflight exercises the real gate.
         readiness = patch("pipeline.preflight.readiness", return_value=None)
         readiness.start()
@@ -228,6 +230,204 @@ class ControlsTest(unittest.TestCase):
         report.write_text(text, encoding="utf-8")
         return report
 
+    def delivery_fixture(self, verdict):
+        self.build()
+        evidence = self.directory / "verification"
+        evidence.mkdir()
+        head = "a" * 40
+        base = "b" * 40
+        (evidence / "summary.json").write_text(json.dumps({"revision": head}), encoding="utf-8")
+        mapping = self.directory / "map.json"
+        mapping.write_text("{}", encoding="utf-8")
+        controls.begin(self.state, "tester", root=self.root)
+        controls.finish(self.state, "tester", evidence=evidence, mapping=mapping, root=self.root)
+        controls.begin(self.state, "reviewer", root=self.root)
+        report = self.review_report("Fail" if verdict == "No-Ship" else "Pass", verdict)
+        if verdict == "No-Ship":
+            report.write_text(report.read_text(encoding="utf-8").replace(
+                "| SECURITY | Fail |", "| SECURITY | Pass |"), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "No-Ship"):
+                controls.finish(self.state, "reviewer", report=report, root=self.root)
+        else:
+            controls.finish(self.state, "reviewer", report=report, root=self.root)
+            (self.directory / "human-decisions.md").write_text("chat:completion", encoding="utf-8")
+            memory = self.directory / "memory"
+            memory.mkdir()
+            plan = memory / "plan.json"
+            plan.write_text(json.dumps({"writes": [], "no_write_reason": "None"}), encoding="utf-8")
+            controls.approve(self.state, "completion", "chat:completion", root=self.root,
+                             run_id="feature-9-run-001", plan=plan)
+        raw_scan = self.directory / "scan.txt"
+        raw_scan.write_text("No leaks found.", encoding="utf-8")
+        scan = self.directory / "scan.json"
+        scan.write_text(json.dumps({"status": "passed", "base_sha": base, "head_sha": head,
+                                    "evidence": str(raw_scan), "evidence_sha256": controls.digest(raw_scan)}),
+                        encoding="utf-8")
+        proposal = self.directory / "proposal.json"
+        proposal.write_text(json.dumps({"repository": "example/project", "base": "main", "head": "feature",
+                                        "base_sha": base, "head_sha": head,
+                                        "title": "[No-Ship] Example" if verdict == "No-Ship" else "Example",
+                                        "body": f"Review verdict: {verdict}", "draft": True, "verdict": verdict,
+                                        "scan_report": str(scan)}), encoding="utf-8")
+        return proposal, scan, raw_scan
+
+    def test_delivery_records_approved_no_ship_without_passing_review_or_completion(self):
+        with patch("pipeline.controls.validate_traceability"), patch("pipeline.controls.validate_delivery_diff"), \
+                patch("pipeline.controls.delivery_c3"):
+            proposal, _, _ = self.delivery_fixture("No-Ship")
+            entry = controls.authorize_delivery(self.state, proposal, "chat:approve-draft", self.root)
+            self.assertEqual("authorized", entry["status"])
+            self.assertEqual("failed", controls.latest(self.state, "reviewer")["status"])
+            self.assertEqual("developer", controls.recover(self.state, self.root)["next_stage"])
+            with self.assertRaisesRegex(ValueError, "existing delivery"):
+                controls.authorize_delivery(self.state, proposal, "chat:again", self.root)
+            readback = self.directory / "github.json"
+            readback.write_text('{"draft":true}', encoding="utf-8")
+            result = self.directory / "result.json"
+            data = {"repository": "example/project", "base_sha": "b" * 40, "head_sha": "a" * 40,
+                    "base": "main", "head": "feature", "title": "[No-Ship] Example",
+                    "body": "Review verdict: No-Ship",
+                    "draft": True, "pr_url": "https://github.com/example/project/pull/42",
+                    "github_checks": "pending", "review": "not-submitted",
+                    "readback": str(readback), "readback_sha256": controls.digest(readback)}
+            result.write_text(json.dumps(data), encoding="utf-8")
+            self.assertEqual("recorded", controls.finish_delivery(self.state, result, root=self.root)["status"])
+            self.assertEqual("developer", controls.recover(self.state, self.root)["next_stage"])
+            data.update(github_checks="failed", review="submitted")
+            next_result = self.directory / "result-2.json"
+            next_result.write_text(json.dumps(data), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "review approval"):
+                controls.finish_delivery(self.state, next_result, root=self.root)
+            data["review_approval_ref"] = "chat:approve-review"
+            data["review_verdict"] = "No-Ship"
+            data["review_url"] = data["pr_url"] + "#pullrequestreview-12"
+            next_result.write_text(json.dumps(data), encoding="utf-8")
+            controls.finish_delivery(self.state, next_result, root=self.root)
+            self.assertEqual(2, len(entry["results"]))
+
+    def test_delivery_requires_completion_or_valid_no_ship_and_clean_current_scan(self):
+        with patch("pipeline.controls.validate_traceability"), patch("pipeline.controls.validate_delivery_diff"), \
+                patch("pipeline.controls.delivery_c3"):
+            proposal, scan, raw_scan = self.delivery_fixture("Ship")
+            self.assertEqual("authorized", controls.authorize_delivery(
+                self.state, proposal, "chat:approve-draft", self.root)["status"])
+            controls.finish_delivery(self.state, None, failure="PR creation uncertain; investigate", root=self.root)
+            raw_scan.write_text("changed", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "Scan evidence"):
+                controls.authorize_delivery(self.state, proposal, "chat:again", self.root)
+            raw_scan.write_text("No leaks found.", encoding="utf-8")
+            data = json.loads(scan.read_text(encoding="utf-8"))
+            data["status"] = "failed"
+            scan.write_text(json.dumps(data), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "secrets scan"):
+                controls.authorize_delivery(self.state, proposal, "chat:again", self.root)
+
+    def test_delivery_is_a_recoverable_gate_until_review_and_github_checks_pass(self):
+        with patch("pipeline.controls.validate_traceability"), patch("pipeline.controls.validate_delivery_diff"), \
+                patch("pipeline.controls.delivery_c3"):
+            proposal, _, _ = self.delivery_fixture("Ship")
+            self.state["delivery_required"] = True
+            self.assertEqual("delivery", controls.recover(self.state, self.root)["next_stage"])
+            controls.authorize_delivery(self.state, proposal, "chat:approve-draft", self.root)
+            readback = self.directory / "github.json"
+            readback.write_text('{"draft":true}', encoding="utf-8")
+            data = {"repository": "example/project", "base_sha": "b" * 40, "head_sha": "a" * 40,
+                    "base": "main", "head": "feature", "title": "Example", "body": "Review verdict: Ship",
+                    "draft": True, "pr_url": "https://github.com/example/project/pull/42",
+                    "github_checks": "pending", "review": "not-submitted",
+                    "readback": str(readback), "readback_sha256": controls.digest(readback)}
+            for index, (check, review, verdict) in enumerate((("pending", "not-submitted", None),
+                                                               ("failed", "submitted", "Ship"),
+                                                               ("passed", "submitted", "No-Ship"),
+                                                               ("passed", "submitted", "Ship")), 1):
+                data.update(github_checks=check, review=review)
+                if review == "submitted":
+                    data["review_approval_ref"] = "chat:approve-review"
+                    data["review_verdict"] = verdict
+                    data["review_url"] = data["pr_url"] + "#pullrequestreview-12"
+                result = self.directory / f"result-{index}.json"
+                result.write_text(json.dumps(data), encoding="utf-8")
+                controls.finish_delivery(self.state, result, root=self.root)
+                recovered = controls.recover(self.state, self.root)
+                self.assertEqual(None if check == "passed" and verdict == "Ship" else "delivery",
+                                 recovered["next_stage"])
+                self.assertEqual(check == "failed" or verdict == "No-Ship", recovered["blocked"])
+            readback.write_text("changed", encoding="utf-8")
+            self.assertTrue(controls.recover(self.state, self.root)["blocked"])
+
+    def test_delivery_authorization_is_persisted_and_invalidated_by_changed_proposal(self):
+        with patch("pipeline.controls.validate_traceability"), patch("pipeline.controls.validate_delivery_diff"), \
+                patch("pipeline.controls.delivery_c3"):
+            proposal, _, _ = self.delivery_fixture("Ship")
+            self.state["delivery_required"] = True
+            self.state_path.write_text(json.dumps(self.state), encoding="utf-8")
+            with controls.updating(self.state_path, root=self.root) as state:
+                controls.authorize_delivery(state, proposal, "chat:approve-draft", self.root)
+            saved = controls.load_state(self.state_path)
+            self.assertEqual("authorized", saved["deliveries"][0]["status"])
+            self.assertEqual("delivery", controls.recover(saved, self.root)["next_stage"])
+            proposal.write_text(proposal.read_text(encoding="utf-8") + " ", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "approval or reviewed evidence changed"):
+                controls.finish_delivery(saved, self.directory / "result.json", root=self.root)
+
+    def test_delivery_does_not_override_failed_tests(self):
+        self.build()
+        with patch("pipeline.controls.validate_traceability"):
+            controls.begin(self.state, "tester", root=self.root)
+            with self.assertRaisesRegex(ValueError, "test-failure"):
+                controls.finish(self.state, "tester", failure="failed tests", failure_kind="test-failure", root=self.root)
+            with self.assertRaisesRegex(ValueError, "finished independent review"):
+                controls.delivery_review(self.state, self.root)
+
+    def test_delivery_rejects_unresolved_security_even_with_no_ship_approval(self):
+        with patch("pipeline.controls.validate_traceability"), patch("pipeline.controls.validate_delivery_diff"), \
+                patch("pipeline.controls.delivery_c3"):
+            proposal, _, _ = self.delivery_fixture("No-Ship")
+            report = Path(controls.latest(self.state, "reviewer")["report"])
+            report.write_text(report.read_text(encoding="utf-8").replace(
+                "| SECURITY | Pass |", "| SECURITY | Needs Human Decision |"), encoding="utf-8")
+            controls.latest(self.state, "reviewer")["outputs"][str(report)] = controls.digest(report)
+            with self.assertRaisesRegex(ValueError, "security findings"):
+                controls.authorize_delivery(self.state, proposal, "chat:approve-draft", self.root)
+
+    def test_delivery_rejects_unresolved_security_section_despite_passing_matrix(self):
+        with patch("pipeline.controls.validate_traceability"), patch("pipeline.controls.validate_delivery_diff"), \
+                patch("pipeline.controls.delivery_c3"):
+            proposal, _, _ = self.delivery_fixture("No-Ship")
+            report = Path(controls.latest(self.state, "reviewer")["report"])
+            report.write_text(report.read_text(encoding="utf-8").replace(
+                "## 3. Area", "## 3. Area\n### 3.4 - **Needs Human Decision**"), encoding="utf-8")
+            controls.latest(self.state, "reviewer")["outputs"][str(report)] = controls.digest(report)
+            with self.assertRaisesRegex(ValueError, "security findings"):
+                controls.authorize_delivery(self.state, proposal, "chat:approve-draft", self.root)
+
+    def test_delivery_diff_must_match_tested_files_not_only_head_commit(self):
+        from pipeline.verify import snapshot
+
+        def git(*args):
+            return subprocess.run(["git", *args], cwd=self.root, check=True, capture_output=True).stdout.decode().strip()
+
+        git("init", "-q")
+        git("add", "implementation.txt")
+        git("-c", "user.name=Tester", "-c", "user.email=test@example.invalid", "commit", "-qm", "base")
+        base = git("rev-parse", "HEAD")
+        self.code.write_text("committed change", encoding="utf-8")
+        git("add", "implementation.txt")
+        git("-c", "user.name=Tester", "-c", "user.email=test@example.invalid", "commit", "-qm", "head")
+        head = git("rev-parse", "HEAD")
+        controls.validate_delivery_diff(self.root, base, head, {"snapshot_after": snapshot(self.root)})
+        self.code.write_text("different tested working-tree content", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "differs from tested snapshot"):
+            controls.validate_delivery_diff(self.root, base, head, {"snapshot_after": snapshot(self.root)})
+
+    def test_delivery_requires_passing_required_c3_preflight(self):
+        report = Path(self.state["preflights"][-1]["report"])
+        with self.assertRaisesRegex(ValueError, "C3 preflight"):
+            controls.delivery_c3(self.state)
+        report.write_text(json.dumps({"configuration": {"integrations": {"c3": {"required": True}}},
+                                      "checks": [{"id": "c3", "status": "passed"}]}), encoding="utf-8")
+        controls.delivery_c3(self.state)
+
     def test_spec_contract_has_stable_ids_and_rejects_missing_or_placeholder_requirements(self):
         self.assertEqual(["AC-01", "AC-02", "DOD-01", "DOD-02"], list(controls.requirements(self.spec)))
         for invalid in (SPEC.replace("## Edge cases", "## Omitted"),
@@ -371,6 +571,12 @@ class ControlsTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Missing pipeline dependency"):
             controls.check_wiring(self.root)
         shutil.copyfile(controls.ROOT / ".github/hooks/secrets-scan.mjs", hook)
+        verification = self.root / "pipeline/verify.py"
+        original = verification.read_text(encoding="utf-8")
+        verification.write_text(original.replace("pipeline.test_c3", "removed"), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "C3 regressions"):
+            controls.check_wiring(self.root)
+        verification.write_text(original, encoding="utf-8")
         reviewer = self.root / controls.ROLES["reviewer"]
         reviewer.write_text(reviewer.read_text().replace("['read', 'search']", "['read', 'edit']"), encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "read/search-only"):
