@@ -537,6 +537,90 @@
       "approval_ref": "Human spec approval 2024-01-15, design approval 2024-01-15, SHIP verdict docs/reviews/feature-4-review.md",
       "embedding_model": null,
       "embedding": null
+    },
+    {
+      "id": "low-stock-threshold-constant",
+      "fact": "LOW_STOCK_THRESHOLD = 5 defined as private static final constant in PartsReservationService. Threshold logic uses strictly less than operator: available < LOW_STOCK_THRESHOLD.",
+      "kind": "semantic",
+      "status": "approved",
+      "feature": "feature-5",
+      "topics": [
+        "low-stock",
+        "threshold",
+        "inventory"
+      ],
+      "source_task": "feature-5",
+      "source_turn": "human-approved-decision",
+      "source_path": "pipeline/decisions/feature-5-decisions.md",
+      "scope": "repository",
+      "importance": "high",
+      "namespace": {
+        "repository": "AINativeServiceForgeRepo",
+        "branch": "pipeline-updates",
+        "environment": "local"
+      },
+      "source_hash": "6589056a2db7872d9ca4329fc8c330f366abd8a4e0a617342903a61e34e477e8",
+      "timestamp": "2026-12-13T16:11:49.715315+00:00",
+      "source_revision": "62ae3b3f4986b23cc9bb888c2620c0ed80d30397",
+      "approval_ref": "Human spec approval 2026-12-13T21:20:00Z, design approval 2026-12-13T21:28:00Z, SHIP verdict 2026-12-13T21:52:00Z",
+      "embedding_model": null,
+      "embedding": null
+    },
+    {
+      "id": "low-stock-available-not-onhand",
+      "fact": "Low-stock determination uses available quantity (on-hand minus reserved), not on-hand quantity. Example: Part with onHand=10, reserved=7, available=3 is low-stock because available (3) < threshold (5).",
+      "kind": "semantic",
+      "status": "approved",
+      "feature": "feature-5",
+      "topics": [
+        "low-stock",
+        "inventory",
+        "available"
+      ],
+      "source_task": "feature-5",
+      "source_turn": "human-approved-decision",
+      "source_path": "pipeline/decisions/feature-5-decisions.md",
+      "scope": "repository",
+      "importance": "high",
+      "namespace": {
+        "repository": "AINativeServiceForgeRepo",
+        "branch": "pipeline-updates",
+        "environment": "local"
+      },
+      "source_hash": "6589056a2db7872d9ca4329fc8c330f366abd8a4e0a617342903a61e34e477e8",
+      "timestamp": "2026-12-13T16:11:49.715407+00:00",
+      "source_revision": "62ae3b3f4986b23cc9bb888c2620c0ed80d30397",
+      "approval_ref": "Human spec approval 2026-12-13T21:20:00Z, design approval 2026-12-13T21:28:00Z, SHIP verdict 2026-12-13T21:52:00Z",
+      "embedding_model": null,
+      "embedding": null
+    },
+    {
+      "id": "low-stock-parallel-loading-pattern",
+      "fact": "Frontend loads all parts and low-stock parts in parallel using RxJS forkJoin. Component tracks low-stock part IDs in Set<number> for O(1) lookup. Pattern: forkJoin({all: allStock(), lowStock: lowStock()}).",
+      "kind": "procedural",
+      "status": "approved",
+      "feature": "feature-5",
+      "topics": [
+        "low-stock",
+        "frontend",
+        "performance"
+      ],
+      "source_task": "feature-5",
+      "source_turn": "human-approved-decision",
+      "source_path": "pipeline/decisions/feature-5-decisions.md",
+      "scope": "repository",
+      "importance": "medium",
+      "namespace": {
+        "repository": "AINativeServiceForgeRepo",
+        "branch": "pipeline-updates",
+        "environment": "local"
+      },
+      "source_hash": "6589056a2db7872d9ca4329fc8c330f366abd8a4e0a617342903a61e34e477e8",
+      "timestamp": "2026-12-13T16:11:49.751518+00:00",
+      "source_revision": "62ae3b3f4986b23cc9bb888c2620c0ed80d30397",
+      "approval_ref": "Human spec approval 2026-12-13T21:20:00Z, design approval 2026-12-13T21:28:00Z, SHIP verdict 2026-12-13T21:52:00Z",
+      "embedding_model": null,
+      "embedding": null
     }
   ]
 }
