@@ -21,15 +21,22 @@ The above import brings in the tool-agnostic project rules. Everything below is 
 
 **YOU MUST IMMEDIATELY DO THIS (NO EXCEPTIONS):**
 
-1. ✅ Load `pipeline/orchestration.md` and follow stages 0-7 in exact order
-2. ✅ Create state: `~/.serviceforge/runs/feature-N-run-001/state.json` using `controls.initialize_state()`
-3. ✅ Run Stage 0 (Preflight) - this is HARD-ENFORCED by code
-4. ✅ Call `ba-agent` via Agent tool with the intent
-5. ✅ Wait for human approval before proceeding to next stage
-6. ✅ Continue through all stages: Design → Developer → Tester → Reviewer → Memory → Delivery
+Invoke agents in this exact sequence:
+
+1. ✅ **preflight-agent** - validates environment (MUST pass before proceeding)
+2. ✅ **ba-agent** - creates spec
+3. ✅ Wait for human approval of spec
+4. ✅ **design-agent** - creates implementation plan
+5. ✅ Wait for human approval of design
+6. ✅ **developer-agent** - writes code
+7. ✅ **tester-agent** - writes tests
+8. ✅ **reviewer-agent** - reviews implementation
+9. ✅ Wait for human ship decision
+10. ✅ Create PR and deliver
 
 **YOU MUST NOT DO ANY OF THESE:**
 
+❌ Skip preflight-agent (it must run first)
 ❌ Explore the codebase first  
 ❌ Ask clarifying questions before starting  
 ❌ Write code yourself  
@@ -41,9 +48,7 @@ The above import brings in the tool-agnostic project rules. Everything below is 
 
 The trigger phrase means: "Execute the full pipeline NOW". Not "think about it", not "explore", not "ask questions" - EXECUTE.
 
-Preflight enforcement is automatic (code level). Your job is to orchestrate the stages.
-
-**Reliability: ~95%** - You will interpret these instructions probabilistically, but they are as explicit as possible.
+The agent sequence enforces the pipeline naturally - each agent is a discrete invocation.
 
 ## Subagents
 

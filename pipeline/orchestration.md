@@ -76,83 +76,35 @@ Agents never call each other. Each stage reads the previous stage's file and wri
 
 ### 0 — Preflight (checks before starting)
 
+**Role definition:** `.claude/agents/preflight-agent.md`
+
 **What it does:** 
 
-**1. Configuration Checks:**
-- Required directories exist: `pipeline/features/`, `pipeline/decisions/`, `pipeline/planning/`, `pipeline/rules/`
-- Base templates exist: `pipeline/features/feature-1-technician-availability.md` (spec template)
-- Review checklist exists: `.github/instructions/review-checklist.instructions.md`
+Validates environment, tools, wiring, and infrastructure before any feature work begins. Performs 10 categories of checks:
 
-**2. Environment & Tools:**
-- Git, Java 17+, Maven 3.8+, Node 16+, Python 3.8+ installed and in PATH
-- Repository state: HEAD, branch name, worktree clean/dirty, index status
-- No uncommitted changes in critical paths (unless explicitly allowed)
-
-**3. Wiring Validation:**
-- **Agents exist and are callable:**
-  - `.claude/agents/*.md` files present
-  - Minimum set: ba-agent, design-agent, developer-agent, tester-agent, review-agent
-- **Skills exist:** `.claude/skills/*/SKILL.md` (spec-generation, build-code, migration-safety)
-- **Rules exist:** `pipeline/rules/*.md` (all rule files readable)
-
-**4. Guardrails & Hooks:**
-- Secrets hook exists: `.github/hooks/secrets-scan.mjs`
-- Hook config exists: `.github/hooks/secrets-scan.json`
-- Hook is registered in agent/tool configuration
-- Hook canaries pass: `node --test .github/hooks/secrets-scan.test.mjs` (exit 0)
-- Pattern file exists: `.github/hooks/secrets-scan.json` with credential patterns
-
-**5. Memory Pipeline:**
-- Memory store exists: `memory_pipeline/memory_store.json`
-- Memory store is valid JSON
-- Memory pipeline module works: `python -m memory_pipeline.pipeline_step --help` (exit 0)
-- Required memory commands available: `retrieve`, `remember`
-
-**6. MCP (Model Context Protocol):**
-- MCP server config exists (if MCP features are in scope)
-- MCP tools are registered: stock-tool, availability-tool
-- For live-data features: MCP server reachable via health check
-- Fixture mode available: MCP can run with mock data for testing
-
-**7. CI/CD Validation:**
-- GitHub Actions workflow exists: `.github/workflows/verification.yml`
-- Workflow includes: backend tests, frontend tests, MCP tests, secrets scan, memory tests
-
-**8. Test Infrastructure:**
-- Backend test framework: JUnit configured in `pom.xml`
-- Frontend test framework: Jasmine + Karma configured in `package.json`
-- Test commands work: `mvn test` (backend), `npm test` (frontend)
-
-**9. Git & GitHub Integration (for PR creation in Stage 7):**
-- Git remote exists: `git remote get-url origin` returns valid GitHub URL
-- Git remote reachable: `git ls-remote origin HEAD` succeeds (exit 0)
-- Git authentication working: Can access remote repository
-- GitHub CLI installed: `gh --version` succeeds
-- GitHub CLI authenticated: `gh auth status` shows logged in to github.com
-- PR creation skill exists: `.github/skills/create-pr/SKILL.md` is readable
-
-**10. GitHub Actions Workflow (for CI validation after PR):**
-- Workflow exists: `.github/workflows/verification.yml`
-- Workflow has `pull_request` trigger configured
-- Workflow includes required validation jobs (verify step with pipeline checks)
+1. **Configuration Checks** - Required directories and templates exist
+2. **Environment & Tools** - Git, Java 17+, Maven 3.8+, Node 16+, Python 3.8+ installed
+3. **Wiring Validation** - All agents, skills, and rules exist
+4. **Guardrails & Hooks** - Secrets hook exists and passes tests
+5. **Memory Pipeline** - Memory store valid, commands work
+6. **MCP** - Server configured (if applicable)
+7. **CI/CD Validation** - GitHub Actions workflow exists
+8. **Test Infrastructure** - JUnit and Jasmine configured
+9. **Git & GitHub Integration** - Remote reachable, gh CLI authenticated
+10. **GitHub Actions Workflow** - PR trigger configured
 
 **Output:** 
-- Preflight report saved to handoff directory
+- Preflight report saved to handoff directory: `pipeline/runs/{run_id}/handoffs/preflight-001/handoff.json`
 - Contains: all checks passed/failed (10 categories), environment snapshot, tool versions
-- Report format: JSON for machine parsing, human-readable summary
-- Checks: Config, Environment, Wiring, Guardrails, Memory, MCP, CI/CD, Test Infrastructure, Git/GitHub Integration, GitHub Actions
 
 **Token budget:** 5K input / 2K output
 
 **On failure:** 
 - STOP immediately - do not proceed to BA stage
 - Report exactly what failed and how to fix it
-- Common fixes:
-  - GitHub CLI not installed: Install from https://cli.github.com/
-  - GitHub CLI not authenticated: Run `gh auth login`
-  - Git remote not reachable: Check network connection and git credentials
-- Do not attempt to auto-fix critical infrastructure
 - Human must resolve before retrying
+
+See `.claude/agents/preflight-agent.md` for complete check details and remediation steps.
 
 ### 1 — BA (turns intent into a spec)
 
@@ -558,6 +510,7 @@ All agents are located in `.claude/agents/`:
 
 | Role | Agent File |
 |---|---|
+| **Preflight** | `.claude/agents/preflight-agent.md` |
 | **BA** | `.claude/agents/ba-agent.md` |
 | **Design** | `.claude/agents/design-agent.md` |
 | **Developer** | `.claude/agents/developer-agent.md` |
