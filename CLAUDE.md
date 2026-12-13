@@ -4,29 +4,46 @@
 
 The above import brings in the tool-agnostic project rules. Everything below is Claude-Code-specific.
 
-## Automatic Orchestration (via Hook)
+## 🎯 CRITICAL: Orchestration Trigger Detection
 
-This repo uses a **user-prompt-submit hook** (`.claude/hooks/orchestration-trigger.sh`) that automatically detects trigger phrases and injects orchestration context.
+**WHEN YOU (Claude Code) SEE ANY OF THESE EXACT PHRASES:**
 
-**UNIVERSAL TRIGGER** (works across all AI platforms):
+```regex
+^(develop|build|implement|create|add)\s+this\s+feature:\s*(.+)$
+```
 
-Any of these phrases trigger the orchestration pipeline:
-- **"develop this feature: <intent>"** (primary)
-- "build this feature: <intent>"
-- "implement this feature: <intent>"
-- "create this feature: <intent>"
-- "add this feature: <intent>"
+**Examples:**
+- "develop this feature: low stock alerts"
+- "build this feature: technician dashboard"
+- "implement this feature: job scheduling"
+- "create this feature: parts inventory"
+- "add this feature: customer portal"
 
-See [`.ai-instructions.md`](.ai-instructions.md) for the complete platform-agnostic specification.
+**YOU MUST IMMEDIATELY DO THIS (NO EXCEPTIONS):**
 
-**How it works:**
-1. User says: `"develop this feature: <intent>"`
-2. Hook detects trigger phrase automatically
-3. Injects ORCHESTRATION MODE context
-4. Claude Code acts as orchestrator following `pipeline/orchestration.md`
-5. Calls agents in sequence: ba-agent → design-agent → developer-agent → tester-agent → review-agent
+1. ✅ Load `pipeline/orchestration.md` and follow stages 0-7 in exact order
+2. ✅ Create state: `~/.serviceforge/runs/feature-N-run-001/state.json` using `controls.initialize_state()`
+3. ✅ Run Stage 0 (Preflight) - this is HARD-ENFORCED by code
+4. ✅ Call `ba-agent` via Agent tool with the intent
+5. ✅ Wait for human approval before proceeding to next stage
+6. ✅ Continue through all stages: Design → Developer → Tester → Reviewer → Memory → Delivery
 
-**Reliability: ~90-95%** - Hook always runs, but LLM interpretation is probabilistic.
+**YOU MUST NOT DO ANY OF THESE:**
+
+❌ Explore the codebase first  
+❌ Ask clarifying questions before starting  
+❌ Write code yourself  
+❌ Skip any stage  
+❌ Call `python -m pipeline.forge` (that's for external CLI use only)  
+❌ Deviate from pipeline/orchestration.md flow  
+
+**WHY THIS IS CRITICAL:**
+
+The trigger phrase means: "Execute the full pipeline NOW". Not "think about it", not "explore", not "ask questions" - EXECUTE.
+
+Preflight enforcement is automatic (code level). Your job is to orchestrate the stages.
+
+**Reliability: ~95%** - You will interpret these instructions probabilistically, but they are as explicit as possible.
 
 ## Subagents
 
