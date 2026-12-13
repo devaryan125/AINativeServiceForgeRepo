@@ -31,10 +31,11 @@ describe('PartsReservationComponent', () => {
     return match;
   }
 
-  function loadInitialStock(lowStock: StockSummary[] = []): void {
+  function loadInitialStock(lowStock: StockSummary[] = [], criticalLowStock: StockSummary[] = []): void {
     fixture.detectChanges();
     http.expectOne(`${environment.apiBaseUrl}/parts`).flush(stock);
     http.expectOne(`${environment.apiBaseUrl}/parts/low-stock`).flush(lowStock);
+    http.expectOne(`${environment.apiBaseUrl}/parts/critical-low-stock`).flush(criticalLowStock);
     fixture.detectChanges();
   }
 
@@ -87,6 +88,7 @@ describe('PartsReservationComponent', () => {
       { partId: 101, onHand: 10, reserved: 2, available: 8, lastUpdated: '2024-01-15T10:30:00' }, stock[1]
     ]);
     http.expectOne(`${environment.apiBaseUrl}/parts/low-stock`).flush([]);
+    http.expectOne(`${environment.apiBaseUrl}/parts/critical-low-stock`).flush([]);
     fixture.detectChanges();
     expect(page.textContent).toContain('RESERVED: 2 reserved');
     expect(firstStockRow()).toEqual(['101', '10', '2', '8', '2024-01-15 10:30', 'Available', 'Use part 101']);
@@ -138,12 +140,14 @@ describe('PartsReservationComponent', () => {
       { partId: 101, onHand: 10, reserved: 10, available: 0, lastUpdated: '2024-01-15T11:00:00' }, stock[1]
     ]);
     http.expectOne(`${environment.apiBaseUrl}/parts/low-stock`).flush([]);
+    http.expectOne(`${environment.apiBaseUrl}/parts/critical-low-stock`).flush([]);
     fixture.detectChanges();
     expect(firstStockRow()).toEqual(['101', '10', '10', '0', '2024-01-15 11:00', 'Out of stock', 'Use part 101']);
 
     button('Refresh parts').click();
     const failedParts = http.expectOne(`${environment.apiBaseUrl}/parts`);
     http.expectOne(`${environment.apiBaseUrl}/parts/low-stock`);
+    http.expectOne(`${environment.apiBaseUrl}/parts/critical-low-stock`);
     // forkJoin fails when any observable fails, cancelling the other request
     failedParts.flush({ message: 'Stock unavailable' }, { status: 503, statusText: 'Unavailable' });
     fixture.detectChanges();
@@ -195,6 +199,7 @@ describe('PartsReservationComponent', () => {
       stock[1]
     ]);
     http.expectOne(`${environment.apiBaseUrl}/parts/low-stock`).flush([]);
+    http.expectOne(`${environment.apiBaseUrl}/parts/critical-low-stock`).flush([]);
     fixture.detectChanges();
 
     // Updated timestamp should be '2024-01-15 10:30'
@@ -209,6 +214,7 @@ describe('PartsReservationComponent', () => {
       { partId: 103, onHand: 0, reserved: 0, available: 0 }
     ]);
     http.expectOne(`${environment.apiBaseUrl}/parts/low-stock`).flush([]);
+    http.expectOne(`${environment.apiBaseUrl}/parts/critical-low-stock`).flush([]);
     fixture.detectChanges();
 
     // Should render without error (empty cell is acceptable)
@@ -231,6 +237,7 @@ describe('PartsReservationComponent', () => {
       { partId: 103, onHand: 0, reserved: 0, available: 0, lastUpdated: null }
     ]);
     http.expectOne(`${environment.apiBaseUrl}/parts/low-stock`).flush([]);
+    http.expectOne(`${environment.apiBaseUrl}/parts/critical-low-stock`).flush([]);
     fixture.detectChanges();
 
     // Should render without error
@@ -249,6 +256,7 @@ describe('PartsReservationComponent', () => {
       { partId: 101, onHand: 10, reserved: 0, available: 10, lastUpdated: '2024-01-15T14:30:00' }
     ]);
     http.expectOne(`${environment.apiBaseUrl}/parts/low-stock`).flush([]);
+    http.expectOne(`${environment.apiBaseUrl}/parts/critical-low-stock`).flush([]);
     fixture.detectChanges();
 
     const row1Cells = Array.from(fixture.nativeElement.querySelectorAll('tbody tr:first-child td')) as HTMLElement[];
@@ -314,6 +322,7 @@ describe('PartsReservationComponent', () => {
 
     http.expectOne(`${environment.apiBaseUrl}/parts`).flush(updatedStock);
     http.expectOne(`${environment.apiBaseUrl}/parts/low-stock`).flush(lowStockAfter);
+    http.expectOne(`${environment.apiBaseUrl}/parts/critical-low-stock`).flush([]);
     fixture.detectChanges();
 
     // Now Part 101 should be low stock
@@ -325,12 +334,14 @@ describe('PartsReservationComponent', () => {
     // Verify that forkJoin is used to load parts and low-stock in parallel
     fixture.detectChanges();
 
-    // Both requests should be pending simultaneously
+    // All three requests should be pending simultaneously
     const partsReq = http.expectOne(`${environment.apiBaseUrl}/parts`);
     const lowStockReq = http.expectOne(`${environment.apiBaseUrl}/parts/low-stock`);
+    const criticalLowStockReq = http.expectOne(`${environment.apiBaseUrl}/parts/critical-low-stock`);
 
     // Flush them in any order (proves they were requested in parallel)
     lowStockReq.flush([stock[1]]);
+    criticalLowStockReq.flush([stock[1]]);
     partsReq.flush(stock);
     fixture.detectChanges();
 
@@ -348,6 +359,7 @@ describe('PartsReservationComponent', () => {
     button('Refresh parts').click();
     const failedParts = http.expectOne(`${environment.apiBaseUrl}/parts`);
     http.expectOne(`${environment.apiBaseUrl}/parts/low-stock`);
+    http.expectOne(`${environment.apiBaseUrl}/parts/critical-low-stock`);
     // forkJoin fails when any observable fails, cancelling the other request
     failedParts.flush({ message: 'Server error' }, { status: 500, statusText: 'Internal Server Error' });
     fixture.detectChanges();
@@ -355,6 +367,7 @@ describe('PartsReservationComponent', () => {
     // Indicators should be cleared
     expect(component.parts.length).toBe(0);
     expect(component.lowStockPartIds.size).toBe(0);
+    expect(component.criticalAlertCount).toBe(0);
     expect(component.partsError).toContain('Server error');
   });
 
@@ -383,6 +396,7 @@ describe('PartsReservationComponent', () => {
     fixture.detectChanges();
     http.expectOne(`${environment.apiBaseUrl}/parts`).flush(allParts);
     http.expectOne(`${environment.apiBaseUrl}/parts/low-stock`).flush(lowStockSubset);
+    http.expectOne(`${environment.apiBaseUrl}/parts/critical-low-stock`).flush([]);
     fixture.detectChanges();
 
     expect(component.parts.length).toBe(3);
@@ -390,6 +404,275 @@ describe('PartsReservationComponent', () => {
     expect(component.isLowStock(102)).toBe(true);
     expect(component.isLowStock(103)).toBe(true);
     expect(component.lowStockPartIds.size).toBe(2);
+  });
+
+  // Feature 6: Low Stock Alerts for Critical Parts Tests
+
+  it('loads critical low-stock data on component init', () => {
+    // AC #3: Frontend loads critical low-stock data on component init
+    fixture.detectChanges();
+
+    // All three API calls should be made
+    http.expectOne(`${environment.apiBaseUrl}/parts`).flush(stock);
+    http.expectOne(`${environment.apiBaseUrl}/parts/low-stock`).flush([]);
+    const criticalReq = http.expectOne(`${environment.apiBaseUrl}/parts/critical-low-stock`);
+    criticalReq.flush([{ partId: 103, onHand: 0, reserved: 0, available: 0, lastUpdated: '2024-01-15T09:00:00' }]);
+    fixture.detectChanges();
+
+    expect(component.criticalLowStockPartIds.size).toBe(1);
+    expect(component.criticalLowStockPartIds.has(103)).toBe(true);
+    expect(component.criticalAlertCount).toBe(1);
+  });
+
+  it('displays badge with count when critical parts are low', () => {
+    // AC #4: Badge displays count of critical low-stock parts
+    const criticalLowStock: StockSummary[] = [
+      { partId: 101, onHand: 10, reserved: 7, available: 3, lastUpdated: '2024-01-15T10:00:00' },
+      { partId: 103, onHand: 0, reserved: 0, available: 0, lastUpdated: '2024-01-15T09:00:00' }
+    ];
+    loadInitialStock([], criticalLowStock);
+
+    expect(component.criticalAlertCount).toBe(2);
+
+    const badge = fixture.nativeElement.querySelector('.critical-alert-badge');
+    expect(badge).toBeTruthy();
+    expect(badge?.textContent).toContain('2');
+    expect(badge?.textContent).toContain('critical low stock alerts');
+  });
+
+  it('hides badge when count is zero', () => {
+    // AC #5: Badge hidden when count = 0
+    loadInitialStock([], []); // No critical low-stock parts
+
+    expect(component.criticalAlertCount).toBe(0);
+
+    const badge = fixture.nativeElement.querySelector('.critical-alert-badge');
+    expect(badge).toBeNull();
+  });
+
+  it('displays singular alert text for count of 1', () => {
+    // Test badge text for single alert
+    const criticalLowStock: StockSummary[] = [
+      { partId: 103, onHand: 0, reserved: 0, available: 0, lastUpdated: '2024-01-15T09:00:00' }
+    ];
+    loadInitialStock([], criticalLowStock);
+
+    expect(component.criticalAlertCount).toBe(1);
+
+    const badge = fixture.nativeElement.querySelector('.critical-alert-badge');
+    expect(badge?.textContent).toContain('1 critical low stock alert');
+    expect(badge?.textContent).not.toContain('alerts'); // Should be singular
+  });
+
+  it('shows red icon for critical low-stock parts', () => {
+    // AC #6: Critical low-stock parts show red icon
+    const criticalLowStock: StockSummary[] = [
+      { partId: 103, onHand: 0, reserved: 0, available: 0, lastUpdated: '2024-01-15T09:00:00' }
+    ];
+    loadInitialStock([], criticalLowStock);
+
+    expect(component.isCriticalLowStock(103)).toBe(true);
+
+    // Check that the critical warning icon exists for Part 103
+    const rows = fixture.nativeElement.querySelectorAll('tbody tr') as NodeListOf<HTMLElement>;
+    const part103Row = Array.from(rows).find(row => row.textContent?.includes('103'));
+    expect(part103Row).toBeTruthy();
+
+    const criticalIcon = part103Row?.querySelector('.critical-low-stock-warning');
+    expect(criticalIcon).toBeTruthy();
+    expect(criticalIcon?.getAttribute('title')).toBe('Critical low stock');
+  });
+
+  it('shows amber icon for non-critical low-stock parts', () => {
+    // AC #6: Non-critical low-stock parts show amber icon
+    const lowStock: StockSummary[] = [
+      { partId: 101, onHand: 10, reserved: 7, available: 3, lastUpdated: '2024-01-15T10:00:00' }
+    ];
+    // Part 101 is low but not critical
+    loadInitialStock(lowStock, []);
+
+    expect(component.isLowStock(101)).toBe(true);
+    expect(component.isCriticalLowStock(101)).toBe(false);
+
+    // Check that the low-stock (amber) warning icon exists for Part 101
+    const rows = fixture.nativeElement.querySelectorAll('tbody tr') as NodeListOf<HTMLElement>;
+    const part101Row = Array.from(rows).find(row => row.textContent?.includes('101'));
+    expect(part101Row).toBeTruthy();
+
+    const lowStockIcon = part101Row?.querySelector('.low-stock-warning');
+    expect(lowStockIcon).toBeTruthy();
+    expect(lowStockIcon?.getAttribute('title')).toBe('Low stock');
+
+    // Should NOT have critical icon
+    const criticalIcon = part101Row?.querySelector('.critical-low-stock-warning');
+    expect(criticalIcon).toBeNull();
+  });
+
+  it('critical icon takes precedence over non-critical icon', () => {
+    // When a part is both low-stock and critical low-stock, show only red icon
+    const lowStock: StockSummary[] = [
+      { partId: 103, onHand: 0, reserved: 0, available: 0, lastUpdated: '2024-01-15T09:00:00' }
+    ];
+    const criticalLowStock: StockSummary[] = [
+      { partId: 103, onHand: 0, reserved: 0, available: 0, lastUpdated: '2024-01-15T09:00:00' }
+    ];
+    loadInitialStock(lowStock, criticalLowStock);
+
+    expect(component.isLowStock(103)).toBe(true);
+    expect(component.isCriticalLowStock(103)).toBe(true);
+
+    // Should show critical icon, not low-stock icon (critical takes precedence in template)
+    const rows = fixture.nativeElement.querySelectorAll('tbody tr') as NodeListOf<HTMLElement>;
+    const part103Row = Array.from(rows).find(row => row.textContent?.includes('103'));
+
+    const criticalIcon = part103Row?.querySelector('.critical-low-stock-warning');
+    expect(criticalIcon).toBeTruthy();
+
+    const lowStockIcon = part103Row?.querySelector('.low-stock-warning');
+    // Because of the template logic, low-stock icon should not be displayed when critical icon is shown
+    expect(lowStockIcon).toBeNull();
+  });
+
+  it('updates badge count when parts list refreshes', () => {
+    // AC #4: Badge updates when parts list refreshes
+    loadInitialStock([], []); // Start with no critical low stock
+    expect(component.criticalAlertCount).toBe(0);
+
+    // Refresh and get critical low-stock part
+    button('Refresh parts').click();
+    http.expectOne(`${environment.apiBaseUrl}/parts`).flush(stock);
+    http.expectOne(`${environment.apiBaseUrl}/parts/low-stock`).flush([]);
+    http.expectOne(`${environment.apiBaseUrl}/parts/critical-low-stock`).flush([
+      { partId: 103, onHand: 0, reserved: 0, available: 0, lastUpdated: '2024-01-15T09:00:00' }
+    ]);
+    fixture.detectChanges();
+
+    expect(component.criticalAlertCount).toBe(1);
+    const badge = fixture.nativeElement.querySelector('.critical-alert-badge');
+    expect(badge).toBeTruthy();
+  });
+
+  it('updates badge count after successful reservation', () => {
+    // Start with no critical low stock
+    loadInitialStock([], []);
+    expect(component.criticalAlertCount).toBe(0);
+
+    // Make a reservation
+    prepareRequest();
+    component.quantity = 7; // Reserve 7 from Part 101 (if critical, would leave 3 available)
+    fixture.detectChanges();
+
+    button('Reserve').click();
+    const reservation = http.expectOne(`${environment.apiBaseUrl}/reservations`);
+    reservation.flush({ partId: 101, jobId: 1, requestedQuantity: 7, reservedQuantity: 7,
+      unfilledQuantity: 0, outcome: 'RESERVED' }, { status: 201, statusText: 'Created' });
+
+    // Refresh returns Part 101 as critical low-stock
+    http.expectOne(`${environment.apiBaseUrl}/parts`).flush([
+      { partId: 101, onHand: 10, reserved: 7, available: 3, lastUpdated: '2024-01-15T10:30:00' },
+      stock[1]
+    ]);
+    http.expectOne(`${environment.apiBaseUrl}/parts/low-stock`).flush([]);
+    http.expectOne(`${environment.apiBaseUrl}/parts/critical-low-stock`).flush([
+      { partId: 101, onHand: 10, reserved: 7, available: 3, lastUpdated: '2024-01-15T10:30:00' },
+      { partId: 103, onHand: 0, reserved: 0, available: 0, lastUpdated: '2024-01-15T09:00:00' }
+    ]);
+    fixture.detectChanges();
+
+    expect(component.criticalAlertCount).toBe(2);
+  });
+
+  it('isCriticalLowStock method returns correct boolean', () => {
+    // Test the isCriticalLowStock method directly
+    component.criticalLowStockPartIds = new Set([101, 103]);
+
+    expect(component.isCriticalLowStock(101)).toBe(true);
+    expect(component.isCriticalLowStock(102)).toBe(false);
+    expect(component.isCriticalLowStock(103)).toBe(true);
+    expect(component.isCriticalLowStock(999)).toBe(false);
+  });
+
+  it('handles critical low-stock API returning subset of low-stock parts', () => {
+    // Critical low-stock should be a subset of low-stock
+    const allParts: StockSummary[] = [
+      { partId: 101, onHand: 10, reserved: 7, available: 3, lastUpdated: '2024-01-15T10:00:00' },
+      { partId: 102, onHand: 3, reserved: 0, available: 3, lastUpdated: '2024-01-15T10:00:00' },
+      { partId: 103, onHand: 0, reserved: 0, available: 0, lastUpdated: '2024-01-15T09:00:00' }
+    ];
+    const lowStock: StockSummary[] = [
+      { partId: 101, onHand: 10, reserved: 7, available: 3, lastUpdated: '2024-01-15T10:00:00' },
+      { partId: 102, onHand: 3, reserved: 0, available: 3, lastUpdated: '2024-01-15T10:00:00' },
+      { partId: 103, onHand: 0, reserved: 0, available: 0, lastUpdated: '2024-01-15T09:00:00' }
+    ];
+    const criticalLowStock: StockSummary[] = [
+      { partId: 101, onHand: 10, reserved: 7, available: 3, lastUpdated: '2024-01-15T10:00:00' },
+      { partId: 103, onHand: 0, reserved: 0, available: 0, lastUpdated: '2024-01-15T09:00:00' }
+    ];
+
+    fixture.detectChanges();
+    http.expectOne(`${environment.apiBaseUrl}/parts`).flush(allParts);
+    http.expectOne(`${environment.apiBaseUrl}/parts/low-stock`).flush(lowStock);
+    http.expectOne(`${environment.apiBaseUrl}/parts/critical-low-stock`).flush(criticalLowStock);
+    fixture.detectChanges();
+
+    expect(component.parts.length).toBe(3);
+    expect(component.lowStockPartIds.size).toBe(3);
+    expect(component.criticalLowStockPartIds.size).toBe(2);
+    expect(component.criticalAlertCount).toBe(2);
+
+    // Part 101: critical low
+    expect(component.isLowStock(101)).toBe(true);
+    expect(component.isCriticalLowStock(101)).toBe(true);
+
+    // Part 102: low but not critical
+    expect(component.isLowStock(102)).toBe(true);
+    expect(component.isCriticalLowStock(102)).toBe(false);
+
+    // Part 103: critical low
+    expect(component.isLowStock(103)).toBe(true);
+    expect(component.isCriticalLowStock(103)).toBe(true);
+  });
+
+  it('badge shows actual count greater than 9', () => {
+    // Edge case: Badge with count > 9 displays actual number
+    // Create 12 critical low-stock parts
+    const criticalLowStock: StockSummary[] = Array.from({ length: 12 }, (_, i) => ({
+      partId: 100 + i,
+      onHand: 10,
+      reserved: 8,
+      available: 2,
+      lastUpdated: '2024-01-15T10:00:00'
+    }));
+
+    fixture.detectChanges();
+    http.expectOne(`${environment.apiBaseUrl}/parts`).flush(criticalLowStock);
+    http.expectOne(`${environment.apiBaseUrl}/parts/low-stock`).flush([]);
+    http.expectOne(`${environment.apiBaseUrl}/parts/critical-low-stock`).flush(criticalLowStock);
+    fixture.detectChanges();
+
+    expect(component.criticalAlertCount).toBe(12);
+    const badge = fixture.nativeElement.querySelector('.critical-alert-badge');
+    expect(badge?.textContent).toContain('12');
+  });
+
+  it('clears critical alert count on error', () => {
+    // Load initial data with critical alerts
+    loadInitialStock([], [stock[1]]);
+    expect(component.criticalAlertCount).toBe(1);
+
+    // Trigger refresh that fails
+    button('Refresh parts').click();
+    const failedParts = http.expectOne(`${environment.apiBaseUrl}/parts`);
+    http.expectOne(`${environment.apiBaseUrl}/parts/low-stock`);
+    http.expectOne(`${environment.apiBaseUrl}/parts/critical-low-stock`);
+    failedParts.flush({ message: 'Server error' }, { status: 500, statusText: 'Internal Server Error' });
+    fixture.detectChanges();
+
+    // Critical alert count should be cleared
+    expect(component.criticalAlertCount).toBe(0);
+    expect(component.criticalLowStockPartIds.size).toBe(0);
+    const badge = fixture.nativeElement.querySelector('.critical-alert-badge');
+    expect(badge).toBeNull();
   });
 });
 

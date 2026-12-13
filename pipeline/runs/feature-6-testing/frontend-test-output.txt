@@ -1,0 +1,45 @@
+
+> serviceforge-frontend@0.1.0 test
+> ng test --include=**/parts-reservation.component.spec.ts --browsers=ChromeHeadless --watch=false
+
+- Generating browser application bundles (phase: setup)...
+✔ Browser application bundle generation complete.
+14 12 2026 03:39:27.688:INFO [karma-server]: Karma v6.4.4 server started at http://localhost:9876/
+14 12 2026 03:39:27.689:INFO [launcher]: Launching browsers ChromeHeadless with concurrency unlimited
+14 12 2026 03:39:27.691:INFO [launcher]: Starting browser ChromeHeadless
+14 12 2026 03:39:28.117:INFO [Chrome Headless 158.0.0.0 (Windows 10)]: Connected on socket bv-Hc7Z-BecCCWpPAAAA with id 83859333
+Chrome Headless 158.0.0.0 (Windows 10): Executed 0 of 30[32m SUCCESS[39m (0 secs / 0 secs)
+[1A[2KChrome Headless 158.0.0.0 (Windows 10): Executed 1 of 30[32m SUCCESS[39m (0 secs / 0.087 secs)
+[1A[2KChrome Headless 158.0.0.0 (Windows 10): Executed 2 of 30[32m SUCCESS[39m (0 secs / 0.098 secs)
+[1A[2KChrome Headless 158.0.0.0 (Windows 10): Executed 3 of 30[32m SUCCESS[39m (0 secs / 0.105 secs)
+[1A[2KChrome Headless 158.0.0.0 (Windows 10): Executed 4 of 30[32m SUCCESS[39m (0 secs / 0.112 secs)
+[1A[2KChrome Headless 158.0.0.0 (Windows 10): Executed 5 of 30[32m SUCCESS[39m (0 secs / 0.118 secs)
+[1A[2KChrome Headless 158.0.0.0 (Windows 10): Executed 6 of 30[32m SUCCESS[39m (0 secs / 0.123 secs)
+[1A[2KChrome Headless 158.0.0.0 (Windows 10): Executed 7 of 30[32m SUCCESS[39m (0 secs / 0.129 secs)
+[1A[2KChrome Headless 158.0.0.0 (Windows 10): Executed 8 of 30[32m SUCCESS[39m (0 secs / 0.134 secs)
+[1A[2KChrome Headless 158.0.0.0 (Windows 10): Executed 9 of 30[32m SUCCESS[39m (0 secs / 0.141 secs)
+[1A[2KChrome Headless 158.0.0.0 (Windows 10): Executed 10 of 30[32m SUCCESS[39m (0 secs / 0.145 secs)
+[1A[2KChrome Headless 158.0.0.0 (Windows 10): Executed 11 of 30[32m SUCCESS[39m (0 secs / 0.15 secs)
+[1A[2KChrome Headless 158.0.0.0 (Windows 10): Executed 12 of 30[32m SUCCESS[39m (0 secs / 0.155 secs)
+[1A[2KChrome Headless 158.0.0.0 (Windows 10): Executed 13 of 30[32m SUCCESS[39m (0 secs / 0.161 secs)
+[1A[2KChrome Headless 158.0.0.0 (Windows 10): Executed 14 of 30[32m SUCCESS[39m (0 secs / 0.165 secs)
+[1A[2KChrome Headless 158.0.0.0 (Windows 10): Executed 15 of 30[32m SUCCESS[39m (0 secs / 0.169 secs)
+[1A[2KChrome Headless 158.0.0.0 (Windows 10): Executed 16 of 30[32m SUCCESS[39m (0 secs / 0.173 secs)
+[1A[2KChrome Headless 158.0.0.0 (Windows 10): Executed 17 of 30[32m SUCCESS[39m (0 secs / 0.177 secs)
+[1A[2KChrome Headless 158.0.0.0 (Windows 10): Executed 18 of 30[32m SUCCESS[39m (0 secs / 0.182 secs)
+[1A[2KChrome Headless 158.0.0.0 (Windows 10): Executed 19 of 30[32m SUCCESS[39m (0 secs / 0.186 secs)
+[1A[2KChrome Headless 158.0.0.0 (Windows 10): Executed 20 of 30[32m SUCCESS[39m (0 secs / 0.19 secs)
+[1A[2KChrome Headless 158.0.0.0 (Windows 10): Executed 21 of 30[32m SUCCESS[39m (0 secs / 0.194 secs)
+[1A[2KChrome Headless 158.0.0.0 (Windows 10): Executed 22 of 30[32m SUCCESS[39m (0 secs / 0.213 secs)
+[1A[2KChrome Headless 158.0.0.0 (Windows 10): Executed 23 of 30[32m SUCCESS[39m (0 secs / 0.218 secs)
+[1A[2KChrome Headless 158.0.0.0 (Windows 10): Executed 24 of 30[32m SUCCESS[39m (0 secs / 0.222 secs)
+[1A[2KChrome Headless 158.0.0.0 (Windows 10): Executed 25 of 30[32m SUCCESS[39m (0 secs / 0.226 secs)
+[1A[2KChrome Headless 158.0.0.0 (Windows 10): Executed 26 of 30[32m SUCCESS[39m (0 secs / 0.23 secs)
+[1A[2KChrome Headless 158.0.0.0 (Windows 10): Executed 27 of 30[32m SUCCESS[39m (0 secs / 0.235 secs)
+[1A[2KChrome Headless 158.0.0.0 (Windows 10): Executed 28 of 30[32m SUCCESS[39m (0 secs / 0.238 secs)
+[1A[2KChrome Headless 158.0.0.0 (Windows 10): Executed 29 of 30[32m SUCCESS[39m (0 secs / 0.24 secs)
+[1A[2KChrome Headless 158.0.0.0 (Windows 10): Executed 30 of 30[32m SUCCESS[39m (0 secs / 0.244 secs)
+[1A[2KChrome Headless 158.0.0.0 (Windows 10): Executed 30 of 30[32m SUCCESS[39m (0.274 secs / 0.244 secs)
+[32mTOTAL: 30 SUCCESS[39m
+✔ Browser application bundle generation complete.
+✔ Browser application bundle generation complete.
