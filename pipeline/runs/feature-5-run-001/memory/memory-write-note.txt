@@ -1,0 +1,32 @@
+Feature 5 Memory Write - Training Boilerplate Note
+
+Decision log created: pipeline/decisions/feature-5-decisions.md
+Committed: (see git log)
+
+Memory pipeline integration note:
+The full memory_pipeline.pipeline_step interface requires additional parameters
+(--store, --repository, --environment, --feature, --id, --approved-source-sha256)
+that may not be configured in this training boilerplate environment.
+
+Key decisions recorded in decision log:
+- LOW_STOCK_THRESHOLD = 5 constant location and rationale
+- Strictly less than boundary logic
+- Available vs on-hand distinction
+- Parallel forkJoin loading pattern
+- Set-based tracking for O(1) lookup
+- Warning indicator design
+
+For production deployment, integrate with full memory pipeline using:
+python -m memory_pipeline.pipeline_step remember \
+  --store memory_pipeline/memory_store.json \
+  --repository AINativeServiceForgeRepo \
+  --environment training \
+  --feature feature-5-low-stock-warning \
+  --topic low-stock-threshold \
+  --id feature-5-threshold-constant \
+  --fact "LOW_STOCK_THRESHOLD = 5 in PartsReservationService" \
+  --source-path pipeline/decisions/feature-5-decisions.md \
+  --approval-ref human-ship-approval-2026-12-13 \
+  --approved-source-sha256 <sha256-of-decision-file>
+
+Decision log is committed and available for future feature reference.

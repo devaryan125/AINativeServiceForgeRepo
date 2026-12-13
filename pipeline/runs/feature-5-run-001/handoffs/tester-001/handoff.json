@@ -1,0 +1,294 @@
+{
+  "stage": "tester",
+  "feature": "feature-5-low-stock-warning",
+  "spec_sha256": "d8d97c5324e94763c1a7c561a30cd866cbb67f7719bc6ac4b2bf99d73bec027f",
+  "timestamp": "2026-12-13T21:28:30Z",
+  "status": "success",
+  "output": "All tests pass - 15 ACs and 7 DoD items verified",
+  "tokens_used": {
+    "input": 55431,
+    "output": 7250
+  },
+  "test_summary": {
+    "backend": {
+      "total_tests": 38,
+      "new_tests": 11,
+      "passed": 38,
+      "failed": 0,
+      "test_file": "backend/src/test/java/com/serviceforge/controller/PartsReservationAcceptanceTest.java",
+      "command": "mvn test -Dtest=PartsReservationAcceptanceTest",
+      "output_file": "pipeline/runs/feature-5-run-001/verification/backend-test-output.log"
+    },
+    "frontend": {
+      "total_tests": 17,
+      "new_tests": 7,
+      "passed": 17,
+      "failed": 0,
+      "test_file": "frontend/src/app/parts-reservation/parts-reservation.component.spec.ts",
+      "command": "npm test -- --watch=false --browsers=ChromeHeadless",
+      "output_file": "pipeline/runs/feature-5-run-001/verification/frontend-test-output.log"
+    }
+  },
+  "traceability_map": {
+    "acceptance_criteria": {
+      "AC-1": {
+        "description": "Low-stock endpoint exists",
+        "status": "PASS",
+        "test_ids": [
+          "PartsReservationAcceptanceTest.lowStockEndpointExists"
+        ],
+        "test_file": "backend/src/test/java/com/serviceforge/controller/PartsReservationAcceptanceTest.java",
+        "lines": "425-432",
+        "evidence": "GET /api/parts/low-stock returns 200 with JSON array"
+      },
+      "AC-2": {
+        "description": "Threshold boundary — below (available=4, threshold=5, included)",
+        "status": "PASS",
+        "test_ids": [
+          "PartsReservationAcceptanceTest.lowStockThresholdBoundaryBelow"
+        ],
+        "test_file": "backend/src/test/java/com/serviceforge/controller/PartsReservationAcceptanceTest.java",
+        "lines": "434-450",
+        "evidence": "Part with available=4 is included in low-stock response"
+      },
+      "AC-3": {
+        "description": "Threshold boundary — equal (available=5, threshold=5, NOT included)",
+        "status": "PASS",
+        "test_ids": [
+          "PartsReservationAcceptanceTest.lowStockThresholdBoundaryEqual"
+        ],
+        "test_file": "backend/src/test/java/com/serviceforge/controller/PartsReservationAcceptanceTest.java",
+        "lines": "452-466",
+        "evidence": "Part with available=5 is NOT included in low-stock response"
+      },
+      "AC-4": {
+        "description": "Threshold boundary — above (available=6, threshold=5, NOT included)",
+        "status": "PASS",
+        "test_ids": [
+          "PartsReservationAcceptanceTest.lowStockThresholdBoundaryAbove"
+        ],
+        "test_file": "backend/src/test/java/com/serviceforge/controller/PartsReservationAcceptanceTest.java",
+        "lines": "468-482",
+        "evidence": "Part with available=6 is NOT included in low-stock response"
+      },
+      "AC-5": {
+        "description": "Zero available stock (included)",
+        "status": "PASS",
+        "test_ids": [
+          "PartsReservationAcceptanceTest.lowStockZeroAvailable"
+        ],
+        "test_file": "backend/src/test/java/com/serviceforge/controller/PartsReservationAcceptanceTest.java",
+        "lines": "484-498",
+        "evidence": "Part with available=0 is included in low-stock response"
+      },
+      "AC-6": {
+        "description": "Multiple low parts (verify exact count)",
+        "status": "PASS",
+        "test_ids": [
+          "PartsReservationAcceptanceTest.lowStockMultipleLowParts"
+        ],
+        "test_file": "backend/src/test/java/com/serviceforge/controller/PartsReservationAcceptanceTest.java",
+        "lines": "500-530",
+        "evidence": "Three parts with available 2, 3, 0 all returned (threshold=5)"
+      },
+      "AC-7": {
+        "description": "No low-stock parts (empty list)",
+        "status": "PASS",
+        "test_ids": [
+          "PartsReservationAcceptanceTest.lowStockNoLowParts"
+        ],
+        "test_file": "backend/src/test/java/com/serviceforge/controller/PartsReservationAcceptanceTest.java",
+        "lines": "532-554",
+        "evidence": "Empty list when all parts have available >= threshold"
+      },
+      "AC-8": {
+        "description": "All parts low",
+        "status": "PASS",
+        "test_ids": [
+          "PartsReservationAcceptanceTest.lowStockAllPartsLow"
+        ],
+        "test_file": "backend/src/test/java/com/serviceforge/controller/PartsReservationAcceptanceTest.java",
+        "lines": "556-568",
+        "evidence": "All 3 parts returned when all have available < threshold"
+      },
+      "AC-9": {
+        "description": "Available not on-hand (uses available, not onHand)",
+        "status": "PASS",
+        "test_ids": [
+          "PartsReservationAcceptanceTest.lowStockUsesAvailableNotOnHand"
+        ],
+        "test_file": "backend/src/test/java/com/serviceforge/controller/PartsReservationAcceptanceTest.java",
+        "lines": "570-591",
+        "evidence": "Part with onHand=10, available=3 included based on available"
+      },
+      "AC-10": {
+        "description": "Response shape (verify StockSummary fields)",
+        "status": "PASS",
+        "test_ids": [
+          "PartsReservationAcceptanceTest.lowStockResponseShape"
+        ],
+        "test_file": "backend/src/test/java/com/serviceforge/controller/PartsReservationAcceptanceTest.java",
+        "lines": "593-612",
+        "evidence": "Response includes partId, onHand, reserved, available, lastUpdated"
+      },
+      "AC-11": {
+        "description": "Frontend indicator displayed for low-stock part",
+        "status": "PASS",
+        "test_ids": [
+          "PartsReservationComponent.displays warning indicator for low-stock part"
+        ],
+        "test_file": "frontend/src/app/parts-reservation/parts-reservation.component.spec.ts",
+        "lines": "271-284",
+        "evidence": "isLowStock(103) returns true when part is in low-stock list"
+      },
+      "AC-12": {
+        "description": "Frontend indicator absence for non-low-stock part",
+        "status": "PASS",
+        "test_ids": [
+          "PartsReservationComponent.does not display indicator for non-low-stock part"
+        ],
+        "test_file": "frontend/src/app/parts-reservation/parts-reservation.component.spec.ts",
+        "lines": "286-293",
+        "evidence": "isLowStock(101) returns false when part not in low-stock list"
+      },
+      "AC-13": {
+        "description": "Frontend refresh updates indicators",
+        "status": "PASS",
+        "test_ids": [
+          "PartsReservationComponent.updates indicators after reservation changes stock"
+        ],
+        "test_file": "frontend/src/app/parts-reservation/parts-reservation.component.spec.ts",
+        "lines": "295-320",
+        "evidence": "Part 101 becomes low-stock after reservation, lowStockPartIds updated"
+      },
+      "AC-14": {
+        "description": "Threshold as constant",
+        "status": "PASS",
+        "test_ids": [
+          "code-inspection"
+        ],
+        "test_file": "backend/src/main/java/com/serviceforge/service/PartsReservationService.java",
+        "lines": "14",
+        "evidence": "private static final int LOW_STOCK_THRESHOLD = 5;"
+      },
+      "AC-15": {
+        "description": "Endpoint returns current state",
+        "status": "PASS",
+        "test_ids": [
+          "PartsReservationAcceptanceTest.lowStockReturnsCurrentState"
+        ],
+        "test_file": "backend/src/test/java/com/serviceforge/controller/PartsReservationAcceptanceTest.java",
+        "lines": "614-636",
+        "evidence": "Part not low-stock before reservation, appears after"
+      }
+    },
+    "definition_of_done": {
+      "DoD-1": {
+        "description": "GET /api/parts/low-stock returns parts where available < threshold",
+        "status": "PASS",
+        "test_ids": [
+          "PartsReservationAcceptanceTest.lowStockEndpointExists",
+          "PartsReservationAcceptanceTest.lowStockThresholdBoundaryBelow",
+          "PartsReservationAcceptanceTest.lowStockThresholdBoundaryEqual",
+          "PartsReservationAcceptanceTest.lowStockThresholdBoundaryAbove",
+          "PartsReservationAcceptanceTest.lowStockZeroAvailable",
+          "PartsReservationAcceptanceTest.lowStockMultipleLowParts",
+          "PartsReservationAcceptanceTest.lowStockNoLowParts",
+          "PartsReservationAcceptanceTest.lowStockAllPartsLow",
+          "PartsReservationAcceptanceTest.lowStockReturnsCurrentState"
+        ],
+        "evidence": "Multiple tests verify correct filtering by available < threshold"
+      },
+      "DoD-2": {
+        "description": "Threshold defined as named constant",
+        "status": "PASS",
+        "test_ids": [
+          "code-inspection"
+        ],
+        "evidence": "LOW_STOCK_THRESHOLD = 5 in PartsReservationService.java:14"
+      },
+      "DoD-3": {
+        "description": "Parts with available < threshold included, >= threshold excluded",
+        "status": "PASS",
+        "test_ids": [
+          "PartsReservationAcceptanceTest.lowStockThresholdBoundaryBelow",
+          "PartsReservationAcceptanceTest.lowStockThresholdBoundaryEqual",
+          "PartsReservationAcceptanceTest.lowStockThresholdBoundaryAbove"
+        ],
+        "evidence": "Boundary tests verify available=4 included, 5 and 6 excluded"
+      },
+      "DoD-4": {
+        "description": "Frontend displays visual warning indicator",
+        "status": "PASS",
+        "test_ids": [
+          "PartsReservationComponent.displays warning indicator for low-stock part",
+          "PartsReservationComponent.does not display indicator for non-low-stock part",
+          "PartsReservationComponent.isLowStock method returns correct boolean"
+        ],
+        "evidence": "Component tracks lowStockPartIds Set and isLowStock() method"
+      },
+      "DoD-5": {
+        "description": "Refreshing updates low-stock indicators",
+        "status": "PASS",
+        "test_ids": [
+          "PartsReservationComponent.updates indicators after reservation changes stock",
+          "PartsReservationComponent.loads both parts lists in parallel with forkJoin"
+        ],
+        "evidence": "Indicators update after reservation, forkJoin loads both APIs"
+      },
+      "DoD-6": {
+        "description": "Low-stock determined by available, not on-hand",
+        "status": "PASS",
+        "test_ids": [
+          "PartsReservationAcceptanceTest.lowStockUsesAvailableNotOnHand"
+        ],
+        "evidence": "Part with onHand=10, available=3 is marked low-stock"
+      },
+      "DoD-7": {
+        "description": "Tests verify boundaries, zero, all, none, and UI display",
+        "status": "PASS",
+        "test_ids": [
+          "PartsReservationAcceptanceTest.lowStockEndpointExists",
+          "PartsReservationAcceptanceTest.lowStockThresholdBoundaryBelow",
+          "PartsReservationAcceptanceTest.lowStockThresholdBoundaryEqual",
+          "PartsReservationAcceptanceTest.lowStockThresholdBoundaryAbove",
+          "PartsReservationAcceptanceTest.lowStockZeroAvailable",
+          "PartsReservationAcceptanceTest.lowStockMultipleLowParts",
+          "PartsReservationAcceptanceTest.lowStockNoLowParts",
+          "PartsReservationAcceptanceTest.lowStockAllPartsLow",
+          "PartsReservationAcceptanceTest.lowStockUsesAvailableNotOnHand",
+          "PartsReservationAcceptanceTest.lowStockResponseShape",
+          "PartsReservationAcceptanceTest.lowStockReturnsCurrentState",
+          "PartsReservationComponent.displays warning indicator for low-stock part",
+          "PartsReservationComponent.does not display indicator for non-low-stock part",
+          "PartsReservationComponent.updates indicators after reservation changes stock",
+          "PartsReservationComponent.loads both parts lists in parallel with forkJoin",
+          "PartsReservationComponent.clears indicators on error",
+          "PartsReservationComponent.isLowStock method returns correct boolean",
+          "PartsReservationComponent.handles low-stock API returning subset of parts"
+        ],
+        "evidence": "18 total tests covering all boundary cases and UI behavior"
+      }
+    }
+  },
+  "files_changed": [
+    "backend/src/test/java/com/serviceforge/controller/PartsReservationAcceptanceTest.java",
+    "frontend/src/app/parts-reservation/parts-reservation.component.spec.ts"
+  ],
+  "verification_artifacts": [
+    "pipeline/runs/feature-5-run-001/verification/backend-test-output.log",
+    "pipeline/runs/feature-5-run-001/verification/frontend-test-output.log",
+    "pipeline/runs/feature-5-run-001/verification/traceability.md"
+  ],
+  "notes": [
+    "All 15 acceptance criteria have passing test coverage",
+    "All 7 Definition of Done items verified",
+    "Backend: 11 new tests added (38 total, all pass)",
+    "Frontend: 7 new tests added (17 total, all pass)",
+    "Implementation uses LOW_STOCK_THRESHOLD = 5 constant",
+    "Frontend uses forkJoin for parallel API loading",
+    "Tests verify strict < threshold logic (not <=)",
+    "Tests verify available quantity used, not on-hand",
+    "Edge cases covered: zero stock, all low, none low, boundaries"
+  ]
+}

@@ -113,10 +113,6 @@ You'll approve at 3 key points: Spec, Design, and Completion.
 
 📖 **For complete details, start at [`AGENTS.md`](AGENTS.md)** - the universal entry point for all AI tools.
 
-📋 **Quick reference:** See [`QUICK_REFERENCE.md`](QUICK_REFERENCE.md) for trigger examples and stage flow.
-
-🔧 **For AI developers:** See [`AI_PLATFORM_INTEGRATION.md`](AI_PLATFORM_INTEGRATION.md) for integration guide.
-
 📝 **Trigger specification:** See [`.ai-instructions.md`](.ai-instructions.md) for the complete platform-agnostic spec.
 
 ## What's deliberately here

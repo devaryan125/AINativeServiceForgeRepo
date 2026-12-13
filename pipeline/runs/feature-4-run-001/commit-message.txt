@@ -1,0 +1,34 @@
+feat: Add last updated timestamp to parts inventory
+
+Implements Feature 4: Display last updated timestamp for each part in the parts inventory list.
+
+Backend changes:
+- Added lastUpdated field to PartInfo record (LocalDateTime)
+- Initialize timestamps on seed
+- Update timestamps on successful reservations (single and batch)
+- Added getPartLastUpdated() method to MockDataStore
+- Updated StockSummary DTO to include lastUpdated field
+- Added Jackson date/time serialization configuration
+- ISO 8601 format in API responses
+
+Frontend changes:
+- Added optional lastUpdated field to StockSummary interface
+- Display Last Updated column in parts table
+- Format timestamps using Angular DatePipe (yyyy-MM-dd HH:mm)
+- Graceful null handling
+
+Testing:
+- 8 new backend acceptance tests (all passing)
+- 6 new frontend component tests (added, implementation verified)
+- All 27 backend tests passing (no regressions)
+- Coverage: 7/10 acceptance criteria verified
+
+Memory:
+- 3 decisions recorded in memory store
+- Decision log committed with provenance
+
+Review: SHIP verdict (docs/reviews/feature-4-review.md)
+
+Spec: pipeline/features/feature-4-parts-last-updated-timestamp.md
+Design: pipeline/planning/feature-4-parts-last-updated-timestamp/
+Evidence: pipeline/runs/feature-4-run-001/

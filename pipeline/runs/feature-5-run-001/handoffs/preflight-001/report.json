@@ -1,0 +1,56 @@
+{
+  "stage": "preflight",
+  "timestamp": "2026-12-13T21:15:00Z",
+  "status": "success",
+  "checks": {
+    "configuration": {
+      "status": "pass",
+      "details": "All required directories and templates exist"
+    },
+    "environment": {
+      "status": "pass",
+      "details": "Git, Java 17, Maven, Node, Python installed"
+    },
+    "wiring": {
+      "status": "pass",
+      "details": "All agents (ba, developer, tester) and skills exist"
+    },
+    "guardrails": {
+      "status": "pass",
+      "details": "Secrets hook exists, patterns configured, canary tests PASS"
+    },
+    "memory": {
+      "status": "pass",
+      "details": "Memory store exists, commands available"
+    },
+    "mcp": {
+      "status": "warning",
+      "details": "MCP server exists but not live - will use fixture mode"
+    },
+    "cicd": {
+      "status": "pass",
+      "details": "GitHub Actions verification workflow exists"
+    },
+    "testing": {
+      "status": "pass",
+      "details": "JUnit configured via spring-boot-starter-test, Jasmine configured"
+    },
+    "git_github": {
+      "status": "pass",
+      "details": "Git remote exists, GitHub CLI installed and authenticated"
+    },
+    "github_actions": {
+      "status": "pass",
+      "details": "Workflow has pull_request trigger configured"
+    }
+  },
+  "summary": {
+    "total_checks": 10,
+    "passed": 9,
+    "warnings": 1,
+    "failed": 0
+  },
+  "mcp_mode": "fixture",
+  "hooks_verified": true,
+  "ready_to_proceed": true
+}
