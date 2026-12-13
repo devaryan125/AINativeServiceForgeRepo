@@ -57,7 +57,7 @@ class ControlsTest(unittest.TestCase):
         self.code.write_text("implementation", encoding="utf-8")
         self.state_path = self.directory / "state.json"
         self.state = controls.initialize_state(self.state_path, self.spec, self.design, root=self.root,
-                                               require_delivery=False)
+                                               require_live=False, require_delivery=False)
         # These tests isolate stage contracts; test_preflight exercises the real gate.
         readiness = patch("pipeline.preflight.readiness", return_value=None)
         readiness.start()
@@ -67,8 +67,8 @@ class ControlsTest(unittest.TestCase):
         receipt = gate / "ba-memory.json"
         receipt.write_text("{}", encoding="utf-8")
         report = gate / "report.json"
-        report.write_text(json.dumps({"memory": {"receipt": str(receipt)}}), encoding="utf-8")
-        self.state["preflights"] = [{"report": str(report)}]
+        report.write_text(json.dumps({"status": "passed", "memory": {"receipt": str(receipt)}}), encoding="utf-8")
+        self.state["preflights"] = [{"report": str(report), "status": "passed"}]
 
     def build(self, receipts=None):
         controls.begin(self.state, "ba", inputs=[receipts["ba"]] if receipts else (), root=self.root)
@@ -125,6 +125,41 @@ class ControlsTest(unittest.TestCase):
         plan.write_text(json.dumps({"writes": writes or [], "no_write_reason": "No new durable facts."}), encoding="utf-8")
         controls.approve(self.state, "completion", "chat:accept", root=self.root,
                          run_id="feature-9-run-001", plan=plan)
+
+        # Save state with completion approval before delivery
+        self.state_path.write_text(json.dumps(self.state), encoding="utf-8")
+
+        # Complete delivery stage (required after completion)
+        # Must match the revision in tester evidence
+        head = "test-revision"
+        base = "b" * 40
+        raw_scan = self.directory / "scan.txt"
+        raw_scan.write_text("No secrets detected.", encoding="utf-8")
+        scan = self.directory / "scan.json"
+        scan.write_text(json.dumps({"status": "passed", "base_sha": base, "head_sha": head,
+                                    "evidence": str(raw_scan), "evidence_sha256": controls.digest(raw_scan)}),
+                        encoding="utf-8")
+        proposal = self.directory / "proposal.json"
+        proposal.write_text(json.dumps({"repository": "example/repo", "base": "main", "head": "feature",
+                                        "base_sha": base, "head_sha": head,
+                                        "title": "Test feature", "body": "Review verdict: Ship", "draft": True,
+                                        "verdict": "Ship", "scan_report": str(scan)}), encoding="utf-8")
+        with patch("pipeline.controls.validate_traceability"), patch("pipeline.controls.validate_delivery_diff"), \
+                patch("pipeline.controls.delivery_c3"), \
+                patch("pipeline.verify.snapshot", return_value={"revision": "test-revision"}):
+            controls.authorize_delivery(self.state, proposal, "chat:approve-delivery", self.root)
+        readback = self.directory / "github.json"
+        readback.write_text('{"draft":true}', encoding="utf-8")
+        result = self.directory / "result.json"
+        result.write_text(json.dumps({"repository": "example/repo", "base_sha": base, "head_sha": head,
+                                      "base": "main", "head": "feature", "title": "Test feature",
+                                      "body": "Review verdict: Ship", "draft": True,
+                                      "pr_url": "https://github.com/example/repo/pull/1",
+                                      "github_checks": "passed", "review": "not-submitted",
+                                      "readback": str(readback), "readback_sha256": controls.digest(readback)}),
+                        encoding="utf-8")
+        controls.finish_delivery(self.state, result, root=self.root)
+
         self.state_path.write_text(json.dumps(self.state), encoding="utf-8")
 
     def test_finalize_publishes_exact_layout_and_preserves_original_evidence(self):
