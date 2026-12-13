@@ -62,7 +62,7 @@ class PreflightTest(unittest.TestCase):
         self.state_path = self.directory / "run" / "state.json"
         self.spec = self.root / "feature-9.md"
         self.state = controls.initialize_state(self.state_path, self.spec, self.root / "design.md", root=self.root,
-                                               require_delivery=False)
+                                               require_delivery=False, run_preflight=False)
         tools = patch("pipeline.preflight.tools", return_value={"fixture": "available"})
         tools.start()
         self.addCleanup(tools.stop)

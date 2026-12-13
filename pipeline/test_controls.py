@@ -57,7 +57,7 @@ class ControlsTest(unittest.TestCase):
         self.code.write_text("implementation", encoding="utf-8")
         self.state_path = self.directory / "state.json"
         self.state = controls.initialize_state(self.state_path, self.spec, self.design, root=self.root,
-                                               require_live=False, require_delivery=False)
+                                               require_live=False, require_delivery=False, run_preflight=False)
         # These tests isolate stage contracts; test_preflight exercises the real gate.
         readiness = patch("pipeline.preflight.readiness", return_value=None)
         readiness.start()

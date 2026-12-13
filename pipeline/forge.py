@@ -247,13 +247,12 @@ class ForgeOrchestrator:
         self.log("", "INFO")
         
         # Initialize run with proper state structure
+        # NOTE: initialize_run() calls initialize_state() which automatically runs preflight
         run_info = self.initialize_run(intent)
 
-        # Run preflight
-        feature_id = f"feature-{run_info['feature_number']}"
-        preflight_ok = self.run_preflight(run_info["state_path"], intent, feature_id)
-        
-        if not preflight_ok:
+        # Preflight has already run inside initialize_state()
+        # Check if it passed by looking at state
+        if run_info["state"]["preflights"] and run_info["state"]["preflights"][-1].get("status") != "passed":
             self.log("Preflight checks failed", "ERROR")
             self.log("Fix issues and try again", "ERROR")
             return 1
