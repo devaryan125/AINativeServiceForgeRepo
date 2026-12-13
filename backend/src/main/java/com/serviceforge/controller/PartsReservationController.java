@@ -39,6 +39,11 @@ public class PartsReservationController {
         return ResponseEntity.ok(reservationService.getLowStock());
     }
 
+    @GetMapping("/api/parts/critical-low-stock")
+    public ResponseEntity<List<StockSummary>> getCriticalLowStock() {
+        return ResponseEntity.ok(reservationService.getCriticalLowStock());
+    }
+
     @GetMapping("/api/parts/{partId}/stock")
     public ResponseEntity<?> getStock(@PathVariable Long partId) {
         return ResponseEntity.ok(reservationService.getStock(partId));
