@@ -31,7 +31,7 @@ Whenever anyone (human or agent) says:
 - "create this feature: <intent>"
 - "add this feature: <intent>"
 
-...the work must go through the pipeline defined in **[`pipeline/orchestration.md`](pipeline/orchestration.md)** — BA → Design → Developer → Tester → Reviewer, in that order, with the relevant skills and rules loaded dynamically. Do not skip straight to writing code.
+...the work must go through the pipeline defined in **[`pipeline/orchestration.md`](pipeline/orchestration.md)** — Preflight → BA → Design → Developer → Tester → Reviewer, in that order, with the relevant skills and rules loaded dynamically. Do not skip straight to writing code.
 
 **For AI Agents**: This trigger works identically across Claude, Copilot, CodeMie, and all AI platforms. See [`.ai-instructions.md`](.ai-instructions.md) for the complete platform-agnostic specification.
 
@@ -40,7 +40,7 @@ Whenever anyone (human or agent) says:
 | What | Where |
 |---|---|
 | The orchestration pipeline (tool-agnostic, read this first) | `pipeline/orchestration.md` |
-| Agent role definitions (BA / Design / Developer / Tester / Reviewer) | `.claude/agents/*.md` — plain markdown with a small YAML header for Claude Code; readable as-is by any tool |
+| Agent role definitions (Preflight / BA / Design / Developer / Tester / Reviewer) | `.claude/agents/*.md` — plain markdown with a small YAML header for Claude Code; readable as-is by any tool |
 | Skills (reusable how-to knowledge) | `.claude/skills/*/SKILL.md` |
 | Feature specifications (one file per feature — see the [feature-spec convention](pipeline/features/feature-1-technician-availability.md)) | `pipeline/features/feature-N-<slug>.md` |
 | Decisions made while building a feature (what later features must remember) | `pipeline/decisions/feature-N-decisions.md` |

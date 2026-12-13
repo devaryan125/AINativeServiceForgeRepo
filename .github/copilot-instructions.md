@@ -13,11 +13,11 @@ Any of these trigger phrases:
 - "create this feature: `<intent>`"
 - "add this feature: `<intent>`"
 
-...must go through `pipeline/orchestration.md`. See [`.ai-instructions.md`](.ai-instructions.md) for the complete platform-agnostic trigger specification.
+...must go through `pipeline/orchestration.md` stages in order: Preflight → BA → Design → Developer → Tester → Reviewer. See [`.ai-instructions.md`](.ai-instructions.md) for the complete platform-agnostic trigger specification.
 
 In a supported VS Code Copilot session, act as
 the orchestrator described there and coordinate the existing agents and human
-gates. Do not jump straight to writing code or claim agent invocation merely
+gates. Always invoke preflight-agent first to validate environment before proceeding to BA stage. Do not jump straight to writing code or claim agent invocation merely
 because these instructions exist.
 The orchestrator performs the required BA/Developer memory retrievals and
 approval-gated decision writes described there; do not skip them silently.
