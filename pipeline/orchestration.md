@@ -701,36 +701,31 @@ A human-readable summary document generated at run finalization that provides co
    - Total duration
    - Final status (Shipped/No-Ship/In Progress)
 
-2. **Token Consumption Summary**
-   - Table showing each stage with:
+2. **Per Stage Execution Summary** (Combined tokens + time + retries)
+   - Single table showing each stage with:
      - Stage name
-     - Input tokens consumed (actual)
-     - Output tokens consumed (actual)
-     - Input budget and % used
-     - Output budget and % used
-     - Budget status (Within budget ✓ / Exceeded ✗)
-   - Total tokens consumed across all stages
-   - Total pipeline budget and % used
-   - Cost estimate (if applicable)
+     - Input tokens consumed and % of budget
+     - Output tokens consumed and % of budget
+     - Time spent (minutes) and % of limit (if applicable)
+     - **Retries** (number of retry attempts, "-" if none)
+     - Status ([OK] / [WARN] / [FAIL])
+   - **TOTAL row** must include:
+     - Total tokens across all stages
+     - Total time spent
+     - **Total retries** (sum of all stage retries)
+     - Overall status
+   - Below table: Token budgets, cost estimate, execution time, **total retries**, pipeline budget status
 
-3. **Time Spent Summary**
-   - Table showing each stage with:
-     - Stage name
-     - Time spent (minutes)
-     - Time limit (for stages with timeouts)
-     - % of time limit used
-     - Warnings if approaching or exceeding limits
-
-4. **Stage Results**
+3. **Stage Results** (Detailed per-stage breakdown)
    - For each stage (0-7):
      - Status (Completed/Failed/Skipped)
      - Duration
-     - Retries (if any)
+     - **Retries** (only shown if > 0)
      - Output produced
      - Evidence location
      - Issues or warnings
 
-5. **Human Approvals**
+4. **Human Approvals**
    - List all approval gates with:
      - Gate name (Spec/Design/Ship/Merge)
      - Decision (Approved/Rejected/Pending)
@@ -738,14 +733,14 @@ A human-readable summary document generated at run finalization that provides co
      - Timestamp
      - Reference/notes
 
-6. **Issues & Warnings**
+5. **Issues & Warnings**
    - Budget overruns
    - Timeout warnings
-   - Retry attempts
+   - **Retry attempts** (auto-generated: "[INFO] Stage X required N retry(ies)")
    - Failed stages
    - Guardrail hits
 
-7. **Deliverables**
+6. **Deliverables**
    - Links to all produced artifacts:
      - Spec file
      - Design file
@@ -755,32 +750,39 @@ A human-readable summary document generated at run finalization that provides co
      - Decision records
      - PR link (if created)
 
-8. **Evidence Archive**
+7. **Evidence Archive**
    - Location of complete evidence directory
    - Manifest hash for verification
    - Finalization timestamp
 
-**Example token consumption section:**
+**Example Per Stage Execution Summary:**
 
 ```markdown
-## Token Consumption Summary
+## Per Stage Execution Summary
 
-| Stage | Input Tokens | Input Budget | Input % | Output Tokens | Output Budget | Output % | Status |
-|-------|-------------|--------------|---------|---------------|---------------|----------|--------|
-| Preflight | 4,821 | 5,000 | 96% | 1,893 | 2,000 | 95% | ✓ Within budget |
-| BA | 78,234 | 80,000 | 98% | 14,567 | 15,000 | 97% | ✓ Within budget |
-| Design | 58,123 | 60,000 | 97% | 11,234 | 12,000 | 94% | ✓ Within budget |
-| Developer | 187,456 | 200,000 | 94% | 28,934 | 30,000 | 96% | ✓ Within budget |
-| Tester | 98,234 | 100,000 | 98% | 19,123 | 20,000 | 96% | ✓ Within budget |
-| Reviewer | 145,678 | 150,000 | 97% | 14,234 | 15,000 | 95% | ✓ Within budget |
-| Memory | 9,876 | 10,000 | 99% | 1,987 | 2,000 | 99% | ✓ Within budget |
-| Delivery | 4,567 | 5,000 | 91% | 987 | 1,000 | 99% | ✓ Within budget |
-| **TOTAL** | **586,989** | **610,000** | **96%** | **92,025** | **97,000** | **95%** | **✓ Within pipeline budget** |
+| Stage | Input Tokens | Input % | Output Tokens | Output % | Time | Time % | Retries | Status |
+|-------|-------------|---------|---------------|----------|------|--------|---------|--------|
+| Preflight | 4,821 | 96% | 1,893 | 95% | 0.5m | - | 0 | [OK] |
+| Ba | 78,234 | 98% | 14,567 | 97% | 5.0m | - | 1 | [OK] |
+| Design | 58,123 | 97% | 11,234 | 94% | 7.0m | - | 0 | [OK] |
+| Developer | 187,456 | 94% | 28,934 | 96% | 15.0m | 25% | 0 | [OK] |
+| Tester | 98,234 | 98% | 19,123 | 96% | 30.0m | 67% | 0 | [OK] |
+| Reviewer | 145,678 | 97% | 14,234 | 95% | 5.0m | - | 0 | [OK] |
+| Memory | 9,876 | 99% | 1,987 | 99% | 0.5m | - | 0 | [OK] |
+| Delivery | 4,567 | 91% | 987 | 99% | 2.0m | 13% | 0 | [OK] |
+| **TOTAL** | **586,989** | **96%** | **92,025** | **95%** | **65.0m** | - | **1** | **[OK]** |
 
-**Cost Estimate:** ~$5.87 (at $0.01/1K tokens average)
-
-**Pipeline Budget Status:** ✓ Within 1M token safety limit (679K total / 1M limit = 68%)
+**Token Budgets:** Input 610,000 / Output 97,000
+**Cost Estimate:** ~$5.87 (at $0.003/$0.015 per 1K tokens)
+**Total Execution Time:** 65.0 minutes (1.1 hours)
+**Total Retries:** 1
+**Pipeline Budget Status:** [OK] Within 1M token safety limit (679,014 / 1,000,000 = 67.9%)
 ```
+
+Note: This is a COMBINED table showing tokens, time, and retries in one view. Retries column shows:
+- Actual retry count if > 0
+- "-" if no retries occurred
+- Total retries in the TOTAL row for at-a-glance visibility
 
 ### Orchestrator Token Tracking Implementation
 
