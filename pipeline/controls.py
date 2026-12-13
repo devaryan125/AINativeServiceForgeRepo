@@ -18,16 +18,38 @@ from memory_pipeline.core import MemoryError as SourceMemoryError
 from pipeline.verify import ROOT, check_evidence, command
 from pipeline.token_tracker import TokenTracker
 from pipeline.report_generator import generate_pipeline_report
+from pipeline.stage_contracts import validate_stage_completion
 
 
-STAGES = ("ba", "spec-approval", "design", "design-approval", "developer", "tester", "reviewer", "completion")
+STAGES = ("ba", "spec-approval", "design", "design-approval", "developer", "tester", "reviewer", "completion", "delivery")
 WORKERS = ("ba", "design", "developer", "tester", "reviewer")
 MAX_ATTEMPTS = 3
+
+
+class PreflightRequiredError(Exception):
+    """Raised when a stage is attempted without preflight completion."""
+    pass
+
+
+class PreflightFailedError(Exception):
+    """Raised when a stage is attempted after preflight failure."""
+    pass
+
+
+class StateStructureError(Exception):
+    """Raised when state structure is invalid or manually created."""
+    pass
+
+
+class TimeTrackingError(Exception):
+    """Raised when time tracking is incomplete or invalid."""
+    pass
 ROLES = {
-    "ba": ".claude/agents/ba-agent.md", "developer": ".claude/agents/developer-agent.md",
-    "tester": ".claude/agents/tester-agent.md", "reviewer": ".github/agents/review-agent.agent.md",
+    "ba": ".claude/agents/ba-agent.md", "design": ".claude/agents/design-agent.md",
+    "developer": ".claude/agents/developer-agent.md",
+    "tester": ".claude/agents/tester-agent.md", "reviewer": ".claude/agents/review-agent.md",
 }
-SKILLS = ("build-code-skill", "spec-generation-skill", "migration-safety-skill")
+SKILLS = ("build-code-skill", "spec-generation-skill", "design-planning-skill", "migration-safety-skill")
 DESIGN_SECTIONS = ("Affected paths", "API/data changes", "Tradeoffs", "Risks", "Test approach", "Open decisions")
 WIRING_FILES = tuple(ROLES.values()) + tuple(
     f".claude/skills/{skill}/SKILL.md" for skill in SKILLS
@@ -49,6 +71,271 @@ WIRING_FILES = tuple(ROLES.values()) + tuple(
 
 def digest(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def _enforce_preflight(state, stage):
+    """Enforce that preflight has run and passed before any worker stage.
+
+    This is HARD ENFORCEMENT - cannot be bypassed by any AI platform or CLI.
+
+    Args:
+        state: Current pipeline state
+        stage: Stage attempting to begin
+
+    Raises:
+        PreflightRequiredError: If preflight has not been run
+        PreflightFailedError: If preflight failed or was blocked
+    """
+    preflights = state.get("preflights", [])
+
+    # Check if preflight has been run at all
+    if not preflights:
+        raise PreflightRequiredError(
+            f"\n\n"
+            f"{'='*60}\n"
+            f"PREFLIGHT REQUIRED\n"
+            f"{'='*60}\n\n"
+            f"Cannot start {stage} stage without running preflight first.\n\n"
+            f"Preflight (Stage 0) is MANDATORY and must run before any other stage.\n\n"
+            f"To run preflight:\n"
+            f"  1. Using controls: python -m pipeline.controls preflight --state <state> --config <config>\n"
+            f"  2. Using forge: python -m pipeline.forge develop \"<intent>\" (runs preflight automatically)\n"
+            f"  3. Manual: from pipeline.preflight import run; run(state, state_path, config_path)\n\n"
+            f"See: pipeline/orchestration.md (Stage 0: Preflight)\n"
+            f"See: .ai-instructions-preflight.md\n\n"
+            f"{'='*60}\n"
+        )
+
+    # Check if latest preflight passed
+    last_preflight = preflights[-1]
+    preflight_status = last_preflight.get("status")
+
+    if preflight_status == "blocked":
+        report_path = last_preflight.get("report", "unknown")
+        raise PreflightFailedError(
+            f"\n\n"
+            f"{'='*60}\n"
+            f"PREFLIGHT FAILED - BLOCKED\n"
+            f"{'='*60}\n\n"
+            f"Cannot start {stage} stage - preflight is BLOCKED.\n\n"
+            f"Preflight report: {report_path}\n\n"
+            f"Blocked checks must be fixed before proceeding.\n"
+            f"Review the report to see what failed.\n\n"
+            f"After fixing:\n"
+            f"  1. Re-run preflight: python -m pipeline.controls preflight --state <state> --config <config>\n"
+            f"  2. If passed, then proceed to {stage} stage\n\n"
+            f"{'='*60}\n"
+        )
+
+    elif preflight_status != "passed":
+        report_path = last_preflight.get("report", "unknown")
+        raise PreflightFailedError(
+            f"\n\n"
+            f"{'='*60}\n"
+            f"PREFLIGHT FAILED\n"
+            f"{'='*60}\n\n"
+            f"Cannot start {stage} stage - preflight status: {preflight_status}\n\n"
+            f"Preflight report: {report_path}\n\n"
+            f"Fix the preflight issues and re-run preflight before proceeding.\n\n"
+            f"After fixing:\n"
+            f"  1. Re-run preflight: python -m pipeline.controls preflight --state <state> --config <config>\n"
+            f"  2. If passed, then proceed to {stage} stage\n\n"
+            f"{'='*60}\n"
+                )
+
+        # All checks passed - preflight is valid
+        return True
+
+
+def _check_pipeline_token_limit(tracker, stage):
+    """Check pipeline-wide token safety limit before starting stage.
+
+    This checks if the cumulative token usage across all stages is approaching
+    or has exceeded the 1M token safety limit.
+
+    Args:
+        tracker: TokenTracker instance
+        stage: Stage about to begin
+
+    Raises:
+        Warning printed if approaching limit (80%)
+        Note: Does not block execution, only warns
+    """
+    within_limit, warning = tracker.check_pipeline_limit()
+
+    if warning:
+        print(f"\n{'='*60}")
+        print(f"PIPELINE TOKEN WARNING")
+        print(f"{'='*60}")
+        print(warning)
+        print(f"About to start: {stage}")
+        print(f"{'='*60}\n")
+
+
+def _update_and_check_tokens(tracker, stage, input_tokens, output_tokens):
+    """Update token tracker and check stage budget.
+
+    This provides real-time budget enforcement with warnings at 80%
+    and information at 100%.
+
+    Args:
+        tracker: TokenTracker instance
+        stage: Stage name
+        input_tokens: Input tokens used
+        output_tokens: Output tokens used
+    """
+    # Update tracker
+    within_budget, warnings = tracker.update_tokens(stage, input_tokens, output_tokens)
+
+    # Print warnings if any
+    if warnings:
+        print(f"\n{'='*60}")
+        print(f"TOKEN BUDGET STATUS: {stage}")
+        print(f"{'='*60}")
+        for warning in warnings:
+            print(warning)
+        print(f"{'='*60}\n")
+
+    # Check pipeline limit
+    within_limit, pipeline_warning = tracker.check_pipeline_limit()
+    if pipeline_warning:
+        print(f"\n{'='*60}")
+        print(f"PIPELINE TOKEN STATUS")
+        print(f"{'='*60}")
+        print(pipeline_warning)
+        print(f"{'='*60}\n")
+
+
+def _validate_time_tracking(entry, stage):
+    """Validate that time tracking was properly initialized.
+
+    This is HARD ENFORCEMENT - ensures begin() was called and start_time captured.
+
+    Args:
+        entry: Current stage attempt entry
+        stage: Stage name
+
+    Raises:
+        TimeTrackingError: If start_time is missing
+    """
+
+    if "start_time" not in entry:
+        raise TimeTrackingError(
+            f"\n\n"
+            f"{'='*60}\n"
+            f"TIME TRACKING ERROR\n"
+            f"{'='*60}\n\n"
+            f"Cannot finish {stage} stage - start_time not captured.\n\n"
+            f"This means begin() was not called properly before stage execution.\n\n"
+            f"Proper workflow:\n"
+            f"  1. Call begin(state, '{stage}', inputs) - captures start_time\n"
+            f"  2. Execute stage work\n"
+            f"  3. Call finish(state, '{stage}', outputs) - calculates duration\n\n"
+            f"All stages must use begin() before execution.\n"
+            f"DO NOT manually set time_minutes - it must be calculated.\n\n"
+            f"Automatic time tracking is mandatory.\n"
+            f"Estimates are not allowed - only real measurements.\n\n"
+            f"{'='*60}\n"
+        )
+
+    return True
+
+
+def _validate_state_structure(state, stage):
+    """Validate state has proper structure and was not manually created.
+
+    This is HARD ENFORCEMENT - ensures state uses proper API structure.
+
+    Args:
+        state: Current pipeline state
+        stage: Stage attempting to begin
+
+    Raises:
+        StateStructureError: If state structure is invalid or manually created
+    """
+
+    # Check for required top-level fields
+    required_fields = ["run_id", "spec", "design", "attempts", "preflights"]
+    missing = [f for f in required_fields if f not in state]
+
+    if missing:
+        raise StateStructureError(
+            f"\n\n"
+            f"{'='*60}\n"
+            f"INVALID STATE STRUCTURE\n"
+            f"{'='*60}\n\n"
+            f"State is missing required fields: {', '.join(missing)}\n\n"
+            f"State must be properly initialized before use.\n\n"
+            f"To initialize state:\n"
+            f"  1. Use: initialize_state(state_path, spec_path, design_path)\n"
+            f"  2. Or use: python -m pipeline.forge develop \"<intent>\"\n\n"
+            f"DO NOT create state.json manually.\n"
+            f"Use the provided API for proper state management.\n\n"
+            f"{'='*60}\n"
+        )
+
+    # Check for manual state creation indicator
+    # Manual states have "stages" dict, proper states have "attempts" dict with arrays
+    if "stages" in state:
+        # Check if this is old-style manual state (Feature 4 pattern)
+        if isinstance(state.get("stages"), dict) and not isinstance(state.get("attempts", {}).get(stage), list):
+            raise StateStructureError(
+                f"\n\n"
+                f"{'='*60}\n"
+                f"MANUAL STATE DETECTED\n"
+                f"{'='*60}\n\n"
+                f"State appears to be manually created.\n\n"
+                f"Detected pattern:\n"
+                f"  - Has 'stages' dict (manual pattern)\n"
+                f"  - Missing proper 'attempts' array structure\n\n"
+                f"This bypasses automatic tracking (time, retries, tokens).\n\n"
+                f"To fix:\n"
+                f"  1. Delete the manually created state.json\n"
+                f"  2. Use initialize_state() to create proper structure\n"
+                f"  3. Use begin()/finish() API for stage execution\n\n"
+                f"Automatic tracking requires proper state structure.\n"
+                f"DO NOT create or modify state.json manually.\n\n"
+                f"{'='*60}\n"
+            )
+
+    # Validate attempts structure exists and is correct type
+    if not isinstance(state.get("attempts"), dict):
+        raise StateStructureError(
+            f"\n\n"
+            f"{'='*60}\n"
+            f"INVALID ATTEMPTS STRUCTURE\n"
+            f"{'='*60}\n\n"
+            f"state['attempts'] must be a dict mapping stage names to attempt arrays.\n\n"
+            f"Found: {type(state.get('attempts'))}\n\n"
+            f"Proper structure:\n"
+                f"  state['attempts'] = {{\n"
+                f"    'ba': [{{...}}],\n"
+                f"    'design': [{{...}}],\n"
+                f"    ...\n"
+                f"  }}\n\n"
+                f"Use initialize_state() to create proper structure.\n\n"
+                f"{'='*60}\n"
+            )
+
+        # Initialize stage attempts array if needed
+        if stage not in state["attempts"]:
+            state["attempts"][stage] = []
+
+        # Validate stage attempts is a list
+        if not isinstance(state["attempts"][stage], list):
+            raise StateStructureError(
+                f"\n\n"
+                f"{'='*60}\n"
+                f"INVALID STAGE ATTEMPTS\n"
+                f"{'='*60}\n\n"
+                f"state['attempts']['{stage}'] must be a list of attempt records.\n\n"
+                f"Found: {type(state['attempts'][stage])}\n\n"
+                f"State structure has been corrupted or manually modified.\n"
+                f"Use the provided API - do not modify state manually.\n\n"
+                f"{'='*60}\n"
+            )
+
+        return True
 
 
 def section(text, label):
@@ -207,19 +494,74 @@ def hashes(paths):
 
 
 def initialize_state(path, spec, design, root=ROOT, require_live=False, require_delivery=True):
+    """Initialize proper state structure for pipeline run.
+
+    Creates state.json with all required fields and proper structure for
+    automatic tracking and enforcement.
+
+    Args:
+        path: Path where state.json will be created
+        spec: Path to feature specification file
+        design: Path to implementation plan file
+        root: Project root directory
+        require_live: Whether live MCP backend is required
+        require_delivery: Whether PR delivery is required
+
+    Returns:
+        Initial state dict
+
+    Raises:
+        ValueError: If path/spec/design are invalid
+
+    Example:
+        state = initialize_state(
+            path="pipeline/runs/feature-5-run-001/state.json",
+            spec="pipeline/features/feature-5-spec.md",
+            design="pipeline/planning/feature-5-plan.md"
+        )
+    """
     path = Path(path).resolve()
     if path.is_relative_to(Path(root).resolve()):
         raise ValueError("Checkpoint state must be outside the repository")
     spec, design = (Path(value).resolve() for value in (spec, design))
     if any(not value.is_relative_to(Path(root).resolve()) for value in (spec, design)) or spec == design:
         raise ValueError("Spec/design must be distinct repository paths")
-    state = {"version": 1, "spec": str(spec), "design": str(design), "require_live": require_live,
-             "delivery_required": require_delivery,
-             "next_id": 1, "repair_after": 0, "reopen": {}, "preflights": [],
-             "attempts": {stage: [] for stage in STAGES}}
+
+    # Extract run_id from path (e.g., "feature-5-run-001" from path)
+    run_id = path.parent.name
+
+    # Create proper state structure with all required fields
+    state = {
+        "version": 1,
+        "run_id": run_id,  # Required by validation
+        "spec": str(spec),
+        "design": str(design),
+        "require_live": require_live,
+        "delivery_required": require_delivery,
+        "next_id": 1,
+        "repair_after": 0,
+        "reopen": {},
+        "preflights": [],  # Required by validation
+        "attempts": {stage: [] for stage in STAGES},  # Required by validation
+        "total_tokens": {"input": 0, "output": 0},
+        "budget_utilization": {"input_percent": 0, "output_percent": 0},
+        "pipeline_budget_status": "within",
+        "approvals": [],
+        "status": "initialized",
+        "finalized": False
+    }
+
     path.parent.mkdir(parents=True, exist_ok=True)
+
+    # Create state file
     with path.open("x", encoding="utf-8") as target:
         json.dump(state, target, indent=2)
+
+    print(f"[INIT] State initialized: {path}")
+    print(f"[INIT] Run ID: {run_id}")
+    print(f"[INIT] Spec: {spec}")
+    print(f"[INIT] Design: {design}")
+
     return state
 
 
@@ -241,10 +583,43 @@ def load_state(path):
 
 
 @contextmanager
-def updating(path, root=ROOT):
+def updating(path, root=ROOT, auto_init=False, spec=None, design=None, require_live=False):
+    """Context manager for atomic state updates with optional auto-initialization.
+
+    Args:
+        path: Path to state.json file
+        root: Project root directory
+        auto_init: If True and state doesn't exist, initialize it automatically
+        spec: Specification file path (required if auto_init=True and state doesn't exist)
+        design: Design file path (required if auto_init=True and state doesn't exist)
+        require_live: Whether live MCP backend is required
+
+    Yields:
+        State dict
+
+    Example:
+        # Manual initialization (existing behavior):
+        with updating(state_path) as state:
+            begin(state, "ba", ...)
+
+        # Automatic initialization (new feature):
+        with updating(state_path, auto_init=True, spec="spec.md", design="plan.md") as state:
+            begin(state, "ba", ...)  # State created automatically if needed
+    """
     path = Path(path).resolve()
     if path.is_relative_to(Path(root).resolve()):
         raise ValueError("Published run state is read-only; use the original external checkpoint")
+
+    # Auto-initialize if requested and state doesn't exist
+    if auto_init and not path.exists():
+        if spec is None or design is None:
+            raise ValueError(
+                "auto_init requires spec and design parameters.\n"
+                "Example: updating(state_path, auto_init=True, spec='spec.md', design='plan.md')"
+            )
+        print(f"[AUTO-INIT] Creating state file: {path}")
+        initialize_state(path, spec, design, root=root, require_live=require_live)
+
     lock = path.with_suffix(path.suffix + ".lock")
     with lock.open("x", encoding="utf-8"):
         pass
@@ -255,6 +630,15 @@ def updating(path, root=ROOT):
         try:
             yield state
         finally:
+            # GAP 3 ENFORCEMENT: Prevent marking run complete without finalize()
+            # Check if someone is trying to set complete status without calling finalize()
+            if state.get("current_stage") == "complete" and not state.get("finalized"):
+                raise ValueError(
+                    "Cannot mark run 'complete' without calling controls.finalize(). "
+                    "Use controls.finalize() to properly close the run and generate PIPELINE-REPORT.md. "
+                    "Direct state.json editing for completion is not allowed."
+                )
+
             if json.dumps(state, sort_keys=True) != original:
                 with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as target:
                     temporary = Path(target.name)
@@ -346,6 +730,30 @@ def append(state, stage, inputs, status):
 
 
 def begin(state, stage, inputs=(), root=ROOT, tracker=None):
+    # GAP 7 ENFORCEMENT: Check retry limit before starting stage
+    attempts_so_far = len(state["attempts"][stage])
+    if attempts_so_far >= MAX_ATTEMPTS:
+        raise ValueError(
+            f"Stage '{stage}' has reached maximum attempts limit ({MAX_ATTEMPTS}). "
+            f"Cannot retry further. Current attempts: {attempts_so_far}. "
+            f"This is a safety limit to prevent runaway token/time costs."
+        )
+
+    # GAP 5 ENFORCEMENT: Auto-create token tracker if not provided
+    # Ensures budget tracking and enforcement always happens
+    if tracker is None:
+        tracker = TokenTracker()
+        print(f"[INFO] Auto-created TokenTracker for stage '{stage}' (Gap 5 enforcement)", file=sys.stderr)
+
+    # HARD ENFORCEMENT 3: Check token budget (tracker now guaranteed to exist)
+    _check_pipeline_token_limit(tracker, stage)
+    # HARD ENFORCEMENT 1: Check preflight before ANY worker stage
+    if stage in WORKERS:
+        _enforce_preflight(state, stage)
+
+    # HARD ENFORCEMENT 2: Validate state structure
+    _validate_state_structure(state, stage)
+
     readiness = recover(state, root)
     if stage not in WORKERS or readiness["next_stage"] != stage or readiness["blocked"]:
         raise ValueError(f"Cannot begin {stage}: {readiness}")
@@ -360,11 +768,13 @@ def begin(state, stage, inputs=(), root=ROOT, tracker=None):
         report = json.loads(Path(report_path).read_text(encoding="utf-8"))
         required.append(report["memory"]["receipt"])
 
-    # Start token tracking if tracker provided
-    if tracker:
-        tracker.start_stage(stage)
+    # Start token tracking (tracker now guaranteed to exist via Gap 5)
+    tracker.start_stage(stage)
 
     entry = append(state, stage, hashes([*required, *inputs]), "running")
+
+    # Store tracker reference in entry for finish() to use
+    entry["_tracker_active"] = True
 
     # Initialize stage metrics
     entry["start_time"] = datetime.now(timezone.utc)
@@ -570,6 +980,143 @@ def authorize_delivery(state, proposal_path, decision_ref, root=ROOT):
     return entry
 
 
+def begin_delivery_stage(state, decision_ref, root=ROOT):
+    """Begin delivery stage - prepares for draft PR creation.
+
+    This is the NEW delivery stage (stage 8 in pipeline).
+    Creates entry for delivery stage with tracking branch info.
+    Actual PR creation happens when human approves.
+
+    Args:
+        state: Pipeline state
+        decision_ref: Human decision reference
+        root: Repository root
+
+    Returns:
+        Delivery stage entry
+    """
+    # Verify completion stage passed
+    readiness = recover(state, root)
+    if readiness["next_stage"] != "delivery":
+        raise ValueError(f"Cannot begin delivery: {readiness}")
+
+    # Get tracking branch (target for PR)
+    result = subprocess.run(
+        ["git", "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        timeout=5
+    )
+
+    if result.returncode == 0 and result.stdout.strip():
+        tracking = result.stdout.strip()  # e.g., "origin/pipeline-updates"
+        base_branch = tracking.split('/')[-1] if '/' in tracking else tracking
+    else:
+        base_branch = "main"  # Fallback if no tracking branch
+
+    # Get current branch (head for PR)
+    head_result = subprocess.run(
+        ["git", "rev-parse", "--abbrev-ref", "HEAD"],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        timeout=5
+    )
+    head_branch = head_result.stdout.strip() if head_result.returncode == 0 else "unknown"
+
+    # Create delivery stage entry
+    entry = append(state, "delivery", {}, "running")
+    entry["decision_ref"] = decision_ref
+    entry["base_branch"] = base_branch
+    entry["head_branch"] = head_branch
+    entry["pr_created"] = False
+    entry["pr_url"] = None
+    entry["pr_status"] = "not_created"
+    entry["start_time"] = datetime.now(timezone.utc).isoformat()
+
+    print(f"[INFO] Delivery stage ready - will create draft PR against '{base_branch}'", file=sys.stderr)
+
+    return entry
+
+
+def finish_delivery_stage(state, decision, decision_note=None, create_pr=False, root=ROOT):
+    """Finish delivery stage with human decision.
+
+    Human decides: approve/reject/skip
+    Pipeline completes regardless of decision.
+    Optionally creates draft PR if create_pr=True.
+
+    Args:
+        state: Pipeline state
+        decision: "approved", "rejected", or "skipped"
+        decision_note: Optional note explaining decision
+        create_pr: Whether to create draft PR (default False)
+        root: Repository root
+
+    Returns:
+        Delivery stage entry
+    """
+    entry = latest(state, "delivery")
+    if not entry or entry["status"] != "running":
+        raise ValueError("No running delivery stage attempt")
+
+    if decision not in ("approved", "rejected", "skipped"):
+        raise ValueError(f"Invalid decision: {decision}. Must be approved/rejected/skipped")
+
+    # Record decision
+    entry["decision"] = decision
+    entry["decision_note"] = decision_note
+    entry["decision_timestamp"] = datetime.now(timezone.utc).isoformat()
+
+    # Optionally create draft PR
+    if create_pr and decision == "approved":
+        try:
+            # Get feature info for PR title
+            feature_num = state.get("feature_number", "X")
+            intent = state.get("intent", "Feature implementation")
+            pr_title = f"Feature {feature_num}: {intent[:60]}"
+
+            base_branch = entry.get("base_branch", "main")
+            head_branch = entry.get("head_branch", "HEAD")
+
+            # Create draft PR
+            pr_result = subprocess.run(
+                ["gh", "pr", "create",
+                 "--title", pr_title,
+                 "--body", f"Pipeline run: {state.get('run_id', 'unknown')}\n\nAuto-generated by pipeline delivery stage.",
+                 "--base", base_branch,
+                 "--head", head_branch,
+                 "--draft"],
+                cwd=root,
+                capture_output=True,
+                text=True,
+                timeout=30
+            )
+
+            if pr_result.returncode == 0:
+                pr_url = pr_result.stdout.strip()
+                entry["pr_created"] = True
+                entry["pr_url"] = pr_url
+                entry["pr_status"] = "draft"
+                print(f"[INFO] Draft PR created: {pr_url}", file=sys.stderr)
+            else:
+                entry["pr_creation_error"] = pr_result.stderr.strip()
+                print(f"[WARNING] PR creation failed: {pr_result.stderr}", file=sys.stderr)
+
+        except Exception as e:
+            entry["pr_creation_error"] = str(e)
+            print(f"[WARNING] PR creation failed: {e}", file=sys.stderr)
+
+    # Complete delivery stage (always passes, regardless of decision)
+    entry["status"] = "passed"
+    entry["finished_at"] = datetime.now(timezone.utc).isoformat()
+
+    print(f"[INFO] Delivery stage completed with decision: {decision}", file=sys.stderr)
+
+    return entry
+
+
 def finish_delivery(state, result_path, *, failure=None, root=ROOT):
     entries = state.get("deliveries", [])
     if not entries or entries[-1]["status"] not in ("authorized", "recorded"):
@@ -629,12 +1176,125 @@ def reopen(state, stage, reason):
     return state["reopen"][stage]
 
 
+def _generate_handoff(state, stage, entry, outputs, input_tokens, output_tokens, root=ROOT):
+    """Generate complete handoff file for stage execution.
+
+    Creates a comprehensive handoff JSON file with inputs, outputs, tokens,
+    duration, cost estimate, and evidence metadata.
+
+    Args:
+        state: Pipeline state
+        stage: Stage name
+        entry: Stage attempt entry
+        outputs: List of output file paths
+        input_tokens: Input tokens used
+        output_tokens: Output tokens used
+        root: Project root
+
+    Returns:
+        Path to handoff file
+    """
+    from pipeline.token_tracker import estimate_cost
+
+    # Calculate duration
+    start_time = entry.get("start_time")
+    if isinstance(start_time, str):
+        start_time = datetime.fromisoformat(start_time.replace("Z", "+00:00"))
+    duration_seconds = (datetime.now(timezone.utc) - start_time).total_seconds() if start_time else 0
+
+    # Gather file evidence
+    evidence_data = {}
+    if outputs:
+        output_paths = [Path(p) for p in outputs]
+        files_created = len([p for p in output_paths if p.exists()])
+        evidence_data["files_created"] = files_created
+
+        # Count lines if possible
+        try:
+            total_lines = 0
+            for output_path in output_paths:
+                if output_path.suffix in (".java", ".py", ".ts", ".js", ".md", ".txt", ".json"):
+                    total_lines += len(output_path.read_text(encoding="utf-8").splitlines())
+            if total_lines > 0:
+                evidence_data["lines_in_outputs"] = total_lines
+        except Exception:
+            pass
+
+    # Build complete handoff
+    handoff = {
+        "stage": stage,
+        "id": f"{stage}-{entry['id']:03d}",
+        "attempt_number": entry['id'],
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "status": entry.get("status", "running"),
+
+        # Duration
+        "duration_seconds": round(duration_seconds, 2),
+        "duration_minutes": round(duration_seconds / 60, 1) if duration_seconds > 0 else 0,
+
+        # Inputs (convert from hashes dict to list of paths)
+        "inputs": list(entry.get("inputs", {}).keys()),
+
+        # Outputs
+        "outputs": [str(p) for p in outputs],
+
+        # Token usage
+        "tokens_used": {
+            "input": input_tokens,
+            "output": output_tokens,
+            "total": input_tokens + output_tokens
+        },
+
+        # Cost estimate
+        "cost_estimate_usd": round(estimate_cost(input_tokens, output_tokens), 4) if input_tokens > 0 else 0,
+
+        # Metadata
+        "metadata": {
+            "agent": ROLES.get(stage, "unknown"),
+            "predecessor_id": entry.get("predecessor"),
+            "retries": entry.get("retries", 0)
+        },
+
+        # Evidence
+        "evidence": evidence_data
+    }
+
+    # Add memory retrieval info if present
+    if "memory_retrieval" in entry:
+        handoff["memory_retrieval"] = entry["memory_retrieval"]
+
+    # Save handoff file
+    run_id = state.get("run_id", "unknown")
+    handoff_dir = Path(root) / "pipeline" / "runs" / run_id / "handoffs" / f"{stage}-{entry['id']:03d}"
+    handoff_dir.mkdir(parents=True, exist_ok=True)
+    handoff_path = handoff_dir / "handoff.json"
+
+    handoff_path.write_text(json.dumps(handoff, indent=2), encoding="utf-8")
+    print(f"[HANDOFF] Generated: {handoff_path}")
+
+    return handoff_path
+
+
 def finish(state, stage, outputs=(), *, evidence=None, mapping=None, report=None,
            failure=None, failure_kind="invalid-output", root=ROOT, tracker=None,
            input_tokens=0, output_tokens=0):
     entry = latest(state, stage)
     if stage not in WORKERS or entry is None or entry["status"] != "running":
         raise ValueError("No matching running attempt; use begin before invoking the agent")
+
+    # HARD ENFORCEMENT: Validate time tracking
+    _validate_time_tracking(entry, stage)
+
+    # Token tracking integration
+    if tracker and (input_tokens > 0 or output_tokens > 0):
+        _update_and_check_tokens(tracker, stage, input_tokens, output_tokens)
+
+    # Generate complete handoff file
+    try:
+        handoff_path = _generate_handoff(state, stage, entry, outputs, input_tokens, output_tokens, root)
+        entry["handoff"] = str(handoff_path)
+    except Exception as exc:
+        print(f"[WARNING] Failed to generate handoff: {exc}", file=sys.stderr)
 
     # Calculate stage duration
     start_time = entry.get("start_time")
@@ -683,6 +1343,46 @@ def finish(state, stage, outputs=(), *, evidence=None, mapping=None, report=None
             raise ValueError("Stage produced no handoff artifacts")
         if stage == "developer" and any(Path(value).resolve() in (Path(state["spec"]), Path(state["design"])) for value in artifacts):
             raise ValueError("Developer may not edit the approved spec/design")
+
+        # STAGE CONTRACT VALIDATION (Gap 1 enforcement)
+        # Validate that stage produced all required outputs per contract
+        try:
+            # Extract feature_id from spec path (e.g., "5-low-stock-warning" from "feature-5-low-stock-warning.md")
+            spec_stem = Path(state.get("spec", "")).stem if state.get("spec") else None
+            feature_id = spec_stem.replace("feature-", "", 1) if spec_stem and spec_stem.startswith("feature-") else spec_stem
+
+            # Determine run_dir - check state_path location first
+            run_dir = None
+            if hasattr(state, '__file__'):
+                # State loaded from file - use parent directory
+                run_dir = Path(state.__file__).parent
+            elif 'run_id' in state:
+                # Try external runs first (~/.serviceforge/runs/)
+                external_run = Path.home() / ".serviceforge" / "runs" / state["run_id"]
+                if external_run.exists():
+                    run_dir = external_run
+                else:
+                    # Fall back to internal (pipeline/runs/)
+                    run_dir = Path(root) / "pipeline" / "runs" / state["run_id"]
+
+            # Only validate if we have required information
+            if feature_id and run_dir and run_dir.exists():
+                if not validate_stage_completion(stage, str(run_dir), feature_id, Path(root)):
+                    raise ValueError(f"Stage {stage} failed contract validation - required outputs missing or invalid")
+            else:
+                # Warn but don't fail if validation can't run
+                if feature_id is None:
+                    print(f"[WARNING] Cannot validate {stage} stage contract: feature_id not found in state", file=sys.stderr)
+                elif run_dir is None or not run_dir.exists():
+                    print(f"[WARNING] Cannot validate {stage} stage contract: run_dir not found", file=sys.stderr)
+        except Exception as contract_exc:
+            # Contract validation failed - this is a hard error
+            if "failed contract validation" in str(contract_exc):
+                raise  # Re-raise contract violations
+            else:
+                # Unexpected error in validation code - warn but don't block
+                print(f"[WARNING] Stage contract validation error: {contract_exc}", file=sys.stderr)
+
         entry.update(outputs=hashes(artifacts), status="passed")
     except (OSError, ValueError, KeyError) as exc:
         entry.update(status="failed", reason=str(exc))
@@ -850,7 +1550,7 @@ def finalize(state_path, run_id, decision_ref, memory_outcome, root=ROOT, genera
                 target.write_bytes(content)
             os.rename(staged, destination)
 
-    # Generate PIPELINE-REPORT.md if requested
+    # Generate PIPELINE-REPORT.md if requested (Gap 2 enforcement)
     if generate_report:
         try:
             report_path = generate_pipeline_report(
@@ -860,8 +1560,60 @@ def finalize(state_path, run_id, decision_ref, memory_outcome, root=ROOT, genera
                 design_path=state["design"]
             )
             print(f"[INFO] Pipeline report generated: {report_path}", file=sys.stderr)
+
+            # Verify report was actually created
+            if not report_path.exists():
+                raise ValueError("PIPELINE-REPORT.md generation failed - file not created")
+
         except Exception as exc:
-            print(f"[WARNING] Failed to generate pipeline report: {exc}", file=sys.stderr)
+            # Hard error on report generation failure
+            raise ValueError(f"Failed to generate PIPELINE-REPORT.md: {exc}")
+
+    # GAP 8 ENFORCEMENT: Warn about uncommitted deliverables (completion checklist)
+    # Check git status for uncommitted changes to deliverables
+    try:
+        result = subprocess.run(
+            ["git", "status", "--porcelain"],
+            cwd=root,
+            capture_output=True,
+            text=True,
+            timeout=5
+        )
+
+        uncommitted = [line.strip() for line in result.stdout.splitlines() if line.strip()]
+
+        if uncommitted:
+            # Filter to deliverable paths only
+            deliverable_patterns = [
+                "pipeline/features/", "pipeline/decisions/", "pipeline/planning/",
+                "docs/reviews/", "memory_pipeline/memory_store.json",
+                "backend/", "frontend/"
+            ]
+
+            uncommitted_deliverables = [
+                line for line in uncommitted
+                if any(pattern in line for pattern in deliverable_patterns)
+            ]
+
+            if uncommitted_deliverables:
+                print(f"[WARNING] Uncommitted deliverables detected:", file=sys.stderr)
+                for line in uncommitted_deliverables[:10]:  # Show max 10
+                    print(f"  {line}", file=sys.stderr)
+                if len(uncommitted_deliverables) > 10:
+                    print(f"  ... and {len(uncommitted_deliverables) - 10} more", file=sys.stderr)
+                print("[INFO] Ensure these are committed before pushing to remote", file=sys.stderr)
+    except Exception as e:
+        # Don't block finalization if git check fails
+        print(f"[INFO] Could not check git status: {e}", file=sys.stderr)
+
+    # GAP 3 ENFORCEMENT: Mark run as finalized and set complete status
+    # This is the ONLY authorized way to mark a run complete
+    state["finalized"] = True
+    state["finalized_at"] = datetime.now(timezone.utc).isoformat()
+    state["current_stage"] = "complete"
+    state["status"] = "shipped"
+
+    print(f"[INFO] Run finalized: {run_id}", file=sys.stderr)
 
     return {"archive": str(destination), "files": len(contents), "memory_outcome": memory_outcome,
             "note": "Evidence-only publication; archive state is not a live checkpoint or a new tested snapshot"}

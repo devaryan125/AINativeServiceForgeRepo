@@ -79,14 +79,18 @@ python -m pipeline.forge "develop this feature: <what you want to build>"
 
 # Or using wrapper scripts:
 ./forge "develop this feature: <what you want to build>"           # Linux/Mac
-forge.bat "develop this feature: <what you want to build>"         # Windows CMD  
+forge.bat "develop this feature: <what you want to build>"         # Windows CMD
 ./forge.ps1 "develop this feature: <what you want to build>"       # PowerShell
 
 # Alternative command format:
 python -m pipeline.forge develop "<what you want to build>"
 ```
 
-This trigger works identically with:
+The CLI initializes a run and attempts preflight; it does not invoke agents.
+Its current preflight call has no configuration and will fail. Chat triggers
+still use the interactive host and its readiness and approval gates.
+
+The conversational trigger is documented for:
 - ✅ Claude (Claude Code, Chat, API)
 - ✅ GitHub Copilot (VS Code, CLI, Chat)
 - ✅ CodeMie (all variants)

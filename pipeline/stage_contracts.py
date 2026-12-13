@@ -61,6 +61,12 @@ class StageContract:
             "handoff": ["handoffs/memory-001/handoff.json"],
             "memory_store_update": True,  # memory_pipeline/memory_store.json must be updated
             "git_commit": True
+        },
+        "delivery": {
+            "files": [],  # No files required - this is PR creation + human approval
+            "handoff": ["handoffs/delivery-001/handoff.json"],
+            "approval_required": True,  # Human must approve/reject/skip
+            "git_commit": False  # No code changes in delivery stage
         }
     }
 
@@ -165,10 +171,19 @@ class StageContract:
                         store_data = json.load(f)
 
                     # Check if any records reference this feature
+                    # Support multiple naming patterns: "5-low-stock-warning", "feature-5", etc.
+                    # Extract feature number (e.g., "5" from "5-low-stock-warning")
+                    feature_num = feature_id.split("-")[0] if "-" in feature_id else feature_id
+                    feature_short = f"feature-{feature_num}"  # e.g., "feature-5"
+
                     feature_records = [
                         r for r in store_data.get("records", [])
                         if feature_id in r.get("tags", []) or
-                           feature_id in r.get("source", {}).get("feature_id", "")
+                           feature_id in r.get("source", {}).get("feature_id", "") or
+                           f"feature-{feature_id}" in r.get("feature", "") or
+                           f"feature-{feature_id}" in r.get("source_task", "") or
+                           feature_short == r.get("feature") or
+                           feature_short == r.get("source_task")
                     ]
 
                     if not feature_records:

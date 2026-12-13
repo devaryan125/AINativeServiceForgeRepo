@@ -21,7 +21,7 @@ invocation or merge gate.
   standard.
 - `.github/instructions/review-checklist.instructions.md` defines the
   five-area, evidence-based checklist for Feature 2 and C1.
-- `.github/agents/review-agent.agent.md` requires an independent,
+- `.claude/agents/review-agent.md` requires an independent,
   read-only review and a report saved by the orchestrator.
 - `.github/hooks/secrets-scan.json` and
   `.github/hooks/secrets-scan.mjs` define a Copilot pre-tool hook for known

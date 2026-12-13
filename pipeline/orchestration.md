@@ -186,6 +186,7 @@ Agents never call each other. Each stage reads the previous stage's file and wri
 - Claude Code: `.claude/agents/design-agent.md`
 
 **Skills it loads:**
+- `.claude/skills/design-planning-skill/SKILL.md`
 - `.claude/skills/build-code-skill/SKILL.md`
 - `.claude/skills/migration-safety-skill/SKILL.md` (if data model changes)
 
@@ -258,7 +259,7 @@ Agents never call each other. Each stage reads the previous stage's file and wri
 ### 5 — Independent Review (after QA, before PR)
 
 **Role definitions:**
-- GitHub Copilot: `.github/agents/review-agent.agent.md`
+- GitHub Copilot: `.claude/agents/review-agent.md`
 - Claude Code: `.claude/agents/review-agent.md`
 
 **Important:** Orchestrator explicitly selects read-only `review-agent`. Do not rely on auto-delegation.
@@ -571,7 +572,7 @@ If any step produces something that doesn't match its input, **stop and surface 
 | **Design** | `.github/agents/design-agent.agent.md` | `.claude/agents/design-agent.md` |
 | **Developer** | `.github/agents/developer-agent.agent.md` | `.claude/agents/developer-agent.md` |
 | **Tester** | `.github/agents/tester-agent.agent.md` | `.claude/agents/tester-agent.md` |
-| **Reviewer** | `.github/agents/review-agent.agent.md` | `.claude/agents/review-agent.md` |
+| **Reviewer** | `.claude/agents/review-agent.md` | `.claude/agents/review-agent.md` |
 
 ---
 
@@ -960,7 +961,7 @@ See agent-specific files for token reporting examples:
 - `.claude/agents/ba-agent.md`
 - `.claude/agents/developer-agent.md`
 - `.claude/agents/tester-agent.md`
-- `.github/agents/review-agent.agent.md`
+- `.claude/agents/review-agent.md`
 
 ### Token Tracking - Orchestrator Fallback (Budget Enforcement)
 

@@ -2,6 +2,11 @@
 
 Complete command-line interface for the ServiceForge orchestration pipeline.
 
+> Current behavior: Forge initializes state and attempts preflight, but its
+> current preflight call has no configuration and will fail. Forge does not
+> invoke agents. Older examples describing automatic stages, `resume`, or
+> `--non-interactive` are not supported by the current CLI.
+
 ## Overview
 
 The **ServiceForge CLI** brings the universal orchestration trigger to your terminal. You can now trigger and manage feature development from:
