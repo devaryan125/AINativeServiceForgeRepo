@@ -302,6 +302,41 @@ Agents never call each other. Each stage reads the previous stage's file and wri
 **Token budget:** 10K input / 2K output  
 **On budget exceeded:** Stop, report tokens used - memory writes should never be large
 
+### 6.5 — Finalization (MANDATORY)
+
+**CRITICAL:** Do NOT manually edit `state.json` to mark run complete. Use `controls.py finalize()` for validation.
+
+**What happens:**
+```python
+from pipeline import controls
+
+# After all stages complete, before declaring "shipped"
+result = controls.finalize(
+    run_dir="pipeline/runs/feature-N-run-001",
+    generate_report=True,  # Generates PIPELINE-REPORT.md
+    validate_memory=True,  # Checks memory_store.json updated
+    validate_tests=True,   # Checks test evidence exists
+    validate_review=True   # Checks review report exists
+)
+
+if not result.success:
+    print(f"❌ Finalization failed: {result.errors}")
+    exit(1)
+```
+
+**What finalize() validates:**
+1. **Memory artifacts:** approved-write.json, ba-retrieval.json, developer-retrieval.json, memory_store.json updated
+2. **Test artifacts:** backend/frontend test logs, traceability.md
+3. **Review artifacts:** review report with verdict
+4. **Report generated:** PIPELINE-REPORT.md with all stage data
+
+**Output:** 
+- Generates `PIPELINE-REPORT.md` in run directory
+- Updates `state.json` with status="complete"
+- Returns manifest of validated artifacts
+
+**Enforcement:** Pre-commit hook validates deliverables are staged before allowing commit.
+
 ### 7 — PR and Merge (delivery)
 
 **When:** Only after Ship verdict (or with No-Ship report for training demo)
@@ -346,6 +381,43 @@ Both spec and design are cheap to correct; code is not. Automated work can conti
 - Stage contracts enforced
 
 **Rules and Skills:** Loaded from `pipeline/rules/*.md` and `.claude/skills/*/SKILL.md`
+
+## Orchestrator Completion Checklist
+
+Before declaring a feature "complete" and "shipped", the orchestrator MUST verify:
+
+### Stage Outputs Checklist
+
+- [ ] **Stage 0 (Preflight):** `handoffs/preflight-001/report.json` exists, 9+ checks passed
+- [ ] **Stage 1 (BA):** `pipeline/features/feature-N-*.md` exists and committed
+- [ ] **Stage 2 (Design):** `pipeline/planning/*/implementation-plan.md` exists
+- [ ] **Stage 3 (Developer):** Code committed, builds successfully
+- [ ] **Stage 4 (Tester):** All tests pass, `verification/traceability.md` exists
+- [ ] **Stage 5 (Reviewer):** `docs/reviews/feature-N-review.md` exists with verdict
+- [ ] **Stage 6 (Memory):** `pipeline/decisions/feature-N-decisions.md` committed
+
+### Critical Deliverables Checklist
+
+- [ ] **memory_pipeline/memory_store.json** updated with new decision records
+- [ ] **PIPELINE-REPORT.md** generated in run directory (via controls.finalize())
+- [ ] **state.json** marked "complete" via controls.finalize(), NOT manually edited
+- [ ] **Git status clean:** All deliverables committed
+
+### Validation Checklist
+
+- [ ] Called `controls.finalize()` and it returned success
+- [ ] Pre-commit hook passes (if running git commit)
+- [ ] Token consumption within budget (< 1M tokens)
+- [ ] All human approvals recorded (spec, design, ship decision)
+
+### Evidence Checklist
+
+- [ ] All handoff JSON files exist under `handoffs/*/`
+- [ ] Test output logs exist under `verification/`
+- [ ] Review report references correct commit hash
+- [ ] Memory retrieval receipts exist (if applicable)
+
+**ENFORCEMENT:** Orchestrator must explicitly state "All checklist items verified" before declaring completion.
 
 ## Stage Time Limits
 
@@ -564,16 +636,17 @@ All evidence is cryptographically verified:
 python -m pipeline.controls init \
   --spec pipeline/features/feature-N-<slug>.md \
   --design pipeline/planning/feature-N-<slug>/implementation-plan.md \
+  --preflight-config <current-host-config.json> \
   --state <external-state.json>
 
 # Begin a stage
-python -m pipeline.controls begin --stage <stage-name>
+python -m pipeline.controls begin --state <external-state.json> --stage <stage-name>
 
 # Finish a stage
-python -m pipeline.controls finish --stage <stage-name>
+python -m pipeline.controls finish --state <external-state.json> --stage <stage-name>
 
 # Approve at a gate
-python -m pipeline.controls approve --gate <gate-name> --approver <who> --ref <reference>
+python -m pipeline.controls approve --state <external-state.json> --stage <gate-name> --decision-ref <reference>
 
 # Check run readiness and evidence
 python -m pipeline.controls recover --state <state.json>
@@ -585,21 +658,33 @@ python -m pipeline.controls trace \
   --evidence <verification-dir>
 
 # Finalize run (archives evidence)
-python -m pipeline.controls finalize
+# See `python -m pipeline.controls finalize --help` for required evidence.
 ```
 
 **Using CLI orchestrator:**
 
 ```bash
-# Start orchestration (creates run automatically)
+# Initialize and attempt preflight; Forge currently lacks a preflight config
 python -m pipeline.forge "develop this feature: <intent>"
 
 # Check status of all runs
 python -m pipeline.forge status
 
-# Resume a run
-python -m pipeline.forge resume <run-id>
+# Inspect a blocked or interrupted run
+python -m pipeline.controls recover --state <external-state.json>
 ```
+
+The preflight config must contain real, current host inventory and native hook
+evidence; do not fabricate these to pass the gate. If blocked, retain the
+external state, remediate the reported failures, refresh host evidence, and
+rerun `pipeline.controls preflight` with that state. Neither Forge nor controls
+launches agents; a supported interactive host coordinates stages and approvals.
+For live MCP, add `--require-live-mcp` at initialization.
+The config specifies `intent`, `repository`, `environment`, `feature`,
+`sources`, memory retrieval settings, integration applicability and the
+current host's observed agents, tools, evidence and hook-event path. The
+preflight implementation validates these fields; the fixture in
+`pipeline/test_preflight.py` illustrates their shape, not real host evidence.
 
 ### Pipeline Report
 
