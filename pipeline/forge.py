@@ -122,7 +122,7 @@ class ForgeOrchestrator:
         
         # Create state with PROPER structure using controls.py
         state_path = run_dir / "state.json"
-        state = initialize_state(str(state_path), str(spec_path), str(design_path))
+        state = initialize_state(str(state_path), str(spec_path), str(design_path), require_live=True)
         
         self.log(f"Run initialized: {run_id}", "SUCCESS")
         self.log(f"State (external): {state_path}", "INFO")

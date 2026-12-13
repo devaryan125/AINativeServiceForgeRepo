@@ -7,6 +7,11 @@
       "env": {
         "SERVICEFORGE_BASE_URL": "http://localhost:8080"
       }
+    },
+    "github": {
+      "type": "stdio",
+      "command": "cmd",
+      "args": ["/c", "for /f %i in ('gh auth token') do @set GITHUB_PERSONAL_ACCESS_TOKEN=%i && mcp-server-github"]
     }
   }
 }
