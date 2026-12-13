@@ -1,5 +1,5 @@
 {
   "hooks": {
-    "user-prompt-submit": ".claude/hooks/orchestration-trigger.sh"
+    "UserPromptSubmit": [".claude/hooks/orchestration-trigger.sh"]
   }
 }

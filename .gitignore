@@ -10,3 +10,6 @@ frontend/.angular/
 # OS/editor
 .DS_Store
 *.log
+
+# Claude Code local settings (allow project settings.json to be tracked)
+.claude/settings.local.json
