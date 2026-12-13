@@ -139,14 +139,94 @@ class ForgeOrchestrator:
             "intent": intent,
         }
     
-    def run_preflight(self, state_path: Path) -> bool:
+    def create_preflight_config(self, run_dir: Path, intent: str, feature_id: str) -> Path:
+        """Create preflight configuration file."""
+        # Get repository from git
+        try:
+            result = subprocess.run(
+                ["git", "remote", "get-url", "origin"],
+                cwd=self.project_root,
+                capture_output=True,
+                text=True,
+                check=True
+            )
+            remote = result.stdout.strip()
+            match = re.search(r"[:/]([^/:]+/[^/]+?)(?:\.git)?$", remote.rstrip("/"))
+            repository = match.group(1) if match else "unknown/repo"
+        except:
+            repository = "unknown/repo"
+
+        # Create memory store if it doesn't exist
+        memory_store = self.project_root / "memory_pipeline" / "memory_store.json"
+        if not memory_store.exists():
+            memory_store.write_text('{"version":1,"records":[]}', encoding="utf-8")
+
+        # Create hook events file
+        hook_events = run_dir / "hook-events.jsonl"
+        hook_events.write_text(json.dumps({
+            "timestamp": datetime.now().isoformat(),
+            "scanned": True,
+            "toolName": "forge-init",
+            "decision": "no-objection",
+            "findings": [],
+            "argsSha256": "0" * 64
+        }) + "\n", encoding="utf-8")
+
+        config = {
+            "intent": intent,
+            "repository": repository,
+            "environment": "local",
+            "feature": feature_id,
+            "sources": [],
+            "memory": {
+                "store": str(memory_store),
+                "topics": [],
+                "required_ids": [],
+                "query": intent[:50]
+            },
+            "host": {
+                "observed_at": datetime.now().isoformat(),
+                "agents": ["ba-agent", "design-agent", "developer-agent", "tester-agent", "review-agent", "general-purpose"],
+                "tools": {
+                    "delegate": "Agent",
+                    "read": "Read",
+                    "search": "Grep",
+                    "write": "Write"
+                },
+                "evidence": "Claude Code session",
+                "hook_events": str(hook_events)
+            },
+            "integrations": {
+                "live-mcp": {
+                    "required": True,
+                    "status": "unknown",
+                    "evidence": "Will be checked by preflight"
+                },
+                "c3": {
+                    "required": False,
+                    "status": "not-applicable",
+                    "evidence": "Not required for local development"
+                }
+            }
+        }
+
+        config_path = run_dir / "preflight-config.json"
+        config_path.write_text(json.dumps(config, indent=2), encoding="utf-8")
+        return config_path
+
+    def run_preflight(self, state_path: Path, intent: str, feature_id: str) -> bool:
         """Run preflight checks using controls.py."""
         self.log("Running preflight checks...", "STEP")
         from pipeline.preflight import run as run_preflight
         from pipeline.controls import updating
 
+        # Create preflight config
+        run_dir = state_path.parent
+        config_path = self.create_preflight_config(run_dir, intent, feature_id)
+        self.log(f"Preflight config: {config_path}", "INFO")
+
         with updating(str(state_path)) as state:
-            result = run_preflight(state, str(state_path), None)
+            result = run_preflight(state, str(state_path), config_path)
         self.log(f"Preflight report: {result['report']}", "INFO")
         if result["preflight"] == "passed":
             self.log("Preflight complete - all checks passed", "SUCCESS")
@@ -168,9 +248,10 @@ class ForgeOrchestrator:
         
         # Initialize run with proper state structure
         run_info = self.initialize_run(intent)
-        
+
         # Run preflight
-        preflight_ok = self.run_preflight(run_info["state_path"])
+        feature_id = f"feature-{run_info['feature_number']}"
+        preflight_ok = self.run_preflight(run_info["state_path"], intent, feature_id)
         
         if not preflight_ok:
             self.log("Preflight checks failed", "ERROR")

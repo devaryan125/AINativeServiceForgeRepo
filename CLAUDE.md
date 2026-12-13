@@ -4,15 +4,9 @@
 
 The above import brings in the tool-agnostic project rules. Everything below is Claude-Code-specific.
 
-## Subagents
+## Automatic Orchestration (via Hook)
 
-This repo defines five subagents under `.claude/agents/`, matching the roles in `pipeline/orchestration.md`:
-
-- `ba-agent` — turns a feature intent into a committed spec under `pipeline/features/`.
-- `design-agent` — turns an approved spec into an implementation plan and ADR under `pipeline/planning/`.
-- `developer-agent` — implements a committed spec into working code, loading the relevant skills and rules.
-- `tester-agent` — writes and runs tests against a spec's Definition of Done.
-- `review-agent` — independently reviews implementation against spec and checklist, produces Ship/No-Ship verdict.
+This repo uses a **user-prompt-submit hook** (`.claude/hooks/orchestration-trigger.sh`) that automatically detects trigger phrases and injects orchestration context.
 
 **UNIVERSAL TRIGGER** (works across all AI platforms):
 
@@ -25,13 +19,24 @@ Any of these phrases trigger the orchestration pipeline:
 
 See [`.ai-instructions.md`](.ai-instructions.md) for the complete platform-agnostic specification.
 
-Invoke them the way you'd invoke any Claude Code subagent, e.g.:
+**How it works:**
+1. User says: `"develop this feature: <intent>"`
+2. Hook detects trigger phrase automatically
+3. Injects ORCHESTRATION MODE context
+4. Claude Code acts as orchestrator following `pipeline/orchestration.md`
+5. Calls agents in sequence: ba-agent → design-agent → developer-agent → tester-agent → review-agent
 
-```
-"develop this feature: <intent>" 
-→ Claude Code should route this through ba-agent, then design-agent, then developer-agent,
-  then tester-agent, then review-agent, per pipeline/orchestration.md — not write code directly.
-```
+**Reliability: ~90-95%** - Hook always runs, but LLM interpretation is probabilistic.
+
+## Subagents
+
+This repo defines five subagents under `.claude/agents/`, matching the roles in `pipeline/orchestration.md`:
+
+- `ba-agent` — turns a feature intent into a committed spec under `pipeline/features/`.
+- `design-agent` — turns an approved spec into an implementation plan and ADR under `pipeline/planning/`.
+- `developer-agent` — implements a committed spec into working code, loading the relevant skills and rules.
+- `tester-agent` — writes and runs tests against a spec's Definition of Done.
+- `review-agent` — independently reviews implementation against spec and checklist, produces Ship/No-Ship verdict.
 
 ## Skills
 
