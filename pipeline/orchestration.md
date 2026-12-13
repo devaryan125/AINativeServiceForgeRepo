@@ -90,9 +90,8 @@ Agents never call each other. Each stage reads the previous stage's file and wri
 
 **3. Wiring Validation:**
 - **Agents exist and are callable:**
-  - GitHub Copilot: `.github/agents/*.agent.md` files present
-  - Claude Code: `.claude/agents/*.md` files present
-  - Minimum set: ba-agent, developer-agent, tester-agent, review-agent
+  - `.claude/agents/*.md` files present
+  - Minimum set: ba-agent, design-agent, developer-agent, tester-agent, review-agent
 - **Skills exist:** `.claude/skills/*/SKILL.md` (spec-generation, build-code, migration-safety)
 - **Rules exist:** `pipeline/rules/*.md` (all rule files readable)
 
@@ -116,7 +115,7 @@ Agents never call each other. Each stage reads the previous stage's file and wri
 - Fixture mode available: MCP can run with mock data for testing
 
 **7. CI/CD Validation:**
-- GitHub Actions workflow exists: `.github/workflows/feature2-validation.yml`
+- GitHub Actions workflow exists: `.github/workflows/verification.yml`
 - Workflow includes: backend tests, frontend tests, MCP tests, secrets scan, memory tests
 
 **8. Test Infrastructure:**
@@ -157,9 +156,7 @@ Agents never call each other. Each stage reads the previous stage's file and wri
 
 ### 1 — BA (turns intent into a spec)
 
-**Role definitions:** 
-- GitHub Copilot: `.github/agents/ba-agent.agent.md`
-- Claude Code: `.claude/agents/ba-agent.md`
+**Role definition:** `.claude/agents/ba-agent.md`
 
 **Skill it loads:** `.claude/skills/spec-generation-skill/SKILL.md`
 
@@ -181,9 +178,7 @@ Agents never call each other. Each stage reads the previous stage's file and wri
 
 ### 2 — Design (turns approved spec into implementation plan)
 
-**Role definitions:**
-- GitHub Copilot: `.github/agents/design-agent.agent.md`
-- Claude Code: `.claude/agents/design-agent.md`
+**Role definition:** `.claude/agents/design-agent.md`
 
 **Skills it loads:**
 - `.claude/skills/design-planning-skill/SKILL.md`
@@ -208,9 +203,7 @@ Agents never call each other. Each stage reads the previous stage's file and wri
 
 ### 3 — Developer (turns spec into code)
 
-**Role definitions:**
-- GitHub Copilot: `.github/agents/developer-agent.agent.md`
-- Claude Code: `.claude/agents/developer-agent.md`
+**Role definition:** `.claude/agents/developer-agent.md`
 
 **Inputs:**
 - Approved spec from stage 1
@@ -237,9 +230,7 @@ Agents never call each other. Each stage reads the previous stage's file and wri
 
 ### 4 — Tester / QA (checks code against spec)
 
-**Role definitions:**
-- GitHub Copilot: `.github/agents/tester-agent.agent.md`
-- Claude Code: `.claude/agents/tester-agent.md`
+**Role definition:** `.claude/agents/tester-agent.md`
 
 **What it does:**
 - Writes tests against Definition of Done from spec
@@ -258,9 +249,7 @@ Agents never call each other. Each stage reads the previous stage's file and wri
 
 ### 5 — Independent Review (after QA, before PR)
 
-**Role definitions:**
-- GitHub Copilot: `.claude/agents/review-agent.md`
-- Claude Code: `.claude/agents/review-agent.md`
+**Role definition:** `.claude/agents/review-agent.md`
 
 **Important:** Orchestrator explicitly selects read-only `review-agent`. Do not rely on auto-delegation.
 
@@ -358,7 +347,7 @@ if not result.success:
 
 **What happens:**
 - PR is opened
-- GitHub Actions runs: `.github/workflows/feature2-validation.yml`
+- GitHub Actions runs: `.github/workflows/verification.yml`
 - Reruns backend, frontend, MCP, hook, memory and pipeline-wiring checks
 - Human approves merge
 
@@ -563,16 +552,17 @@ If any step produces something that doesn't match its input, **stop and surface 
 - Role files are readable specs
 - Do the stages yourself, in order
 
-## Native Role Locations
+## Agent Locations
 
-| Role | GitHub Copilot | Claude Code |
-|---|---|---|
-| **Orchestrator** | `.github/agents/orchestrator.agent.md` | `.claude/agents/orchestrator.md` |
-| **BA** | `.github/agents/ba-agent.agent.md` | `.claude/agents/ba-agent.md` |
-| **Design** | `.github/agents/design-agent.agent.md` | `.claude/agents/design-agent.md` |
-| **Developer** | `.github/agents/developer-agent.agent.md` | `.claude/agents/developer-agent.md` |
-| **Tester** | `.github/agents/tester-agent.agent.md` | `.claude/agents/tester-agent.md` |
-| **Reviewer** | `.claude/agents/review-agent.md` | `.claude/agents/review-agent.md` |
+All agents are located in `.claude/agents/`:
+
+| Role | Agent File |
+|---|---|
+| **BA** | `.claude/agents/ba-agent.md` |
+| **Design** | `.claude/agents/design-agent.md` |
+| **Developer** | `.claude/agents/developer-agent.md` |
+| **Tester** | `.claude/agents/tester-agent.md` |
+| **Reviewer** | `.claude/agents/review-agent.md` |
 
 ---
 
@@ -914,10 +904,10 @@ pipeline/runs/{run_id}/handoffs/{stage}-{attempt:03d}/handoff.json
 ```
 
 **Examples:**
-- Run ID: `feature-2-run-001`, Stage: `ba`, Attempt: 1
-  - Path: `pipeline/runs/feature-2-run-001/handoffs/ba-001/handoff.json`
-- Run ID: `feature-3-run-002`, Stage: `developer`, Attempt: 2 (retry)
-  - Path: `pipeline/runs/feature-3-run-002/handoffs/developer-002/handoff.json`
+- Run ID: `feature-5-run-001`, Stage: `ba`, Attempt: 1
+  - Path: `pipeline/runs/feature-5-run-001/handoffs/ba-001/handoff.json`
+- Run ID: `feature-4-run-001`, Stage: `developer`, Attempt: 1
+  - Path: `pipeline/runs/feature-4-run-001/handoffs/developer-001/handoff.json`
 
 **How orchestrator provides path to agents:**
 
@@ -1270,7 +1260,7 @@ print(f"Pipeline report: {report_path}")
 
 ```json
 {
-  "run_id": "feature-2-run-001",
+  "run_id": "feature-5-run-001",
   "spec": "pipeline/features/feature-2-parts-stock-reservation.md",
   "design": "pipeline/planning/feature-2-parts-stock-reservation/implementation-plan.md",
   "stages": {
