@@ -98,7 +98,7 @@ Agents never call each other. Each stage reads the previous stage's file and wri
 
 **4. Guardrails & Hooks:**
 - Secrets hook exists: `.github/hooks/secrets-scan.mjs`
-- Hook config exists: `.github/hooks/secrets-scan.json` (Copilot) or `.claude/settings.json` (Claude)
+- Hook config exists: `.github/hooks/secrets-scan.json`
 - Hook is registered in agent/tool configuration
 - Hook canaries pass: `node --test .github/hooks/secrets-scan.test.mjs` (exit 0)
 - Pattern file exists: `.github/hooks/secrets-scan.json` with credential patterns
@@ -384,7 +384,7 @@ Both spec and design are cheap to correct; code is not. Automated work can conti
 **Secrets Hook:**
 - `.github/hooks/secrets-scan.mjs` runs before every file-write
 - Denies writes containing credential patterns
-- Loaded from `.github/hooks/secrets-scan.json` (Copilot) or `.claude/settings.json` (Claude)
+- Loaded from `.github/hooks/secrets-scan.json`
 
 **Tool Scoping:**
 - Each agent's frontmatter lists only tools its stage needs
@@ -552,7 +552,7 @@ If any step produces something that doesn't match its input, **stop and surface 
 - Role files under `.claude/agents/` are real Claude Code subagents
 - Say "develop this feature: `<intent>`" to `orchestrator` subagent
 - It routes through: `ba-agent` → `design-agent` → `developer-agent` → `tester-agent` → `review-agent`
-- Secrets hook registered in `.claude/settings.json`
+- Secrets hook configuration in `.github/hooks/secrets-scan.json`
 
 ### Codex / Any CLI Agent Reading `AGENTS.md`
 - `AGENTS.md` points here
