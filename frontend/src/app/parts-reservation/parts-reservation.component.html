@@ -13,7 +13,10 @@
       </thead>
       <tbody>
         <tr *ngFor="let part of parts">
-          <td>{{ part.partId }}</td>
+          <td>
+            <span *ngIf="isLowStock(part.partId)" class="low-stock-warning" aria-label="Low stock" title="Low stock">⚠️</span>
+            {{ part.partId }}
+          </td>
           <td>{{ part.onHand }}</td>
           <td>{{ part.reserved }}</td>
           <td>{{ part.available }}</td>

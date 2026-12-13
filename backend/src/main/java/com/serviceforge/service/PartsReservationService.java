@@ -11,6 +11,7 @@ import java.util.List;
 
 @Service
 public class PartsReservationService {
+    private static final int LOW_STOCK_THRESHOLD = 5;
     private final MockDataStore dataStore;
 
     public PartsReservationService(MockDataStore dataStore) {
@@ -23,6 +24,12 @@ public class PartsReservationService {
 
     public List<StockSummary> getAllStock() {
         return dataStore.getAllStock();
+    }
+
+    public List<StockSummary> getLowStock() {
+        return getAllStock().stream()
+                .filter(stock -> stock.available() < LOW_STOCK_THRESHOLD)
+                .toList();
     }
 
     public ReservationResponse reserve(String key, ReservationRequest request) {

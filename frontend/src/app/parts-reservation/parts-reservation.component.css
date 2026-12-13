@@ -13,3 +13,9 @@ th, td {
   text-align: left;
   border-bottom: 1px solid #e2e8f0;
 }
+
+.low-stock-warning {
+  color: #f59e0b;
+  font-size: 1.1em;
+  margin-right: 4px;
+}
