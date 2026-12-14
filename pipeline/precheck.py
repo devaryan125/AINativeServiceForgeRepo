@@ -18,17 +18,8 @@ from pipeline.controls import WIRING_FILES, check_wiring, digest, hashes, latest
 from pipeline.verify import ROOT
 
 
-HOST_MAX_AGE_SECONDS = 900
 LIVE_BACKEND_TIMEOUT_SECONDS = 6
 ERRORS = (OSError, ValueError, KeyError, TypeError, ImportError, re.error, SourceMemoryError, subprocess.SubprocessError)
-
-
-def recent(value):
-    if not isinstance(value, str):
-        raise ValueError("Host evidence needs an ISO timestamp with timezone")
-    observed = datetime.fromisoformat(value.replace("Z", "+00:00"))
-    if observed.utcoffset() is None or not -60 <= (datetime.now(timezone.utc) - observed).total_seconds() <= HOST_MAX_AGE_SECONDS:
-        raise ValueError("Host inventory/hook evidence is stale; refresh it in the current session")
 
 
 def workspace(root, config):
