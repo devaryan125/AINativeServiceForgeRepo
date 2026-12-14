@@ -1,0 +1,163 @@
+{
+  "run_id": "feature-4-run-001",
+  "spec": "pipeline/features/feature-4-parts-last-updated-timestamp.md",
+  "design": "pipeline/planning/feature-4-parts-last-updated-timestamp/implementation-plan.md",
+  "stages": {
+    "preflight": {
+      "status": "completed",
+      "timestamp": "2026-12-10T23:45:00Z",
+      "tokens": {
+        "input": 4821,
+        "output": 1893
+      },
+      "budget": {
+        "input": 5000,
+        "output": 2000
+      },
+      "budget_status": "within",
+      "time_minutes": 2.0,
+      "retries": 0
+    },
+    "ba": {
+      "status": "completed",
+      "timestamp": "2026-12-11T00:00:00Z",
+      "tokens": {
+        "input": 34000,
+        "output": 7000
+      },
+      "budget": {
+        "input": 80000,
+        "output": 15000
+      },
+      "budget_status": "within",
+      "time_minutes": 15.0,
+      "retries": 0
+    },
+    "design": {
+      "status": "completed",
+      "timestamp": "2026-12-11T00:20:00Z",
+      "tokens": {
+        "input": 34000,
+        "output": 7000
+      },
+      "budget": {
+        "input": 60000,
+        "output": 12000
+      },
+      "budget_status": "within",
+      "time_minutes": 20.0,
+      "retries": 0
+    },
+    "developer": {
+      "status": "completed",
+      "timestamp": "2026-12-11T00:35:00Z",
+      "tokens": {
+        "input": 41600,
+        "output": 3500
+      },
+      "budget": {
+        "input": 200000,
+        "output": 30000
+      },
+      "budget_status": "within",
+      "time_minutes": 15.0,
+      "retries": 0
+    },
+    "tester": {
+      "status": "completed",
+      "timestamp": "2026-12-11T01:05:00Z",
+      "tokens": {
+        "input": 48000,
+        "output": 9500
+      },
+      "budget": {
+        "input": 100000,
+        "output": 20000
+      },
+      "budget_status": "within",
+      "time_minutes": 30.0,
+      "retries": 0
+    },
+    "reviewer": {
+      "status": "completed",
+      "timestamp": "2026-12-11T01:25:00Z",
+      "tokens": {
+        "input": 72000,
+        "output": 7500
+      },
+      "budget": {
+        "input": 150000,
+        "output": 15000
+      },
+      "budget_status": "within",
+      "time_minutes": 20.0,
+      "retries": 0
+    },
+    "memory": {
+      "status": "completed",
+      "timestamp": "2026-12-11T01:35:00Z",
+      "tokens": {
+        "input": 9876,
+        "output": 1987
+      },
+      "budget": {
+        "input": 10000,
+        "output": 2000
+      },
+      "budget_status": "within",
+      "time_minutes": 10.0,
+      "retries": 0
+    },
+    "delivery": {
+      "status": "completed",
+      "timestamp": "2026-12-11T01:43:00Z",
+      "tokens": {
+        "input": 4567,
+        "output": 987
+      },
+      "budget": {
+        "input": 5000,
+        "output": 1000
+      },
+      "budget_status": "within",
+      "time_minutes": 8.0,
+      "retries": 0,
+      "pr_url": "https://github.com/devaryan125/AINativeServiceForgeRepo/pull/12"
+    }
+  },
+  "approvals": [
+    {
+      "gate": "spec",
+      "approver": "human",
+      "timestamp": "2026-12-11T00:05:00Z",
+      "decision": "approved"
+    },
+    {
+      "gate": "design",
+      "approver": "human",
+      "timestamp": "2026-12-11T00:25:00Z",
+      "decision": "approved"
+    },
+    {
+      "gate": "completion",
+      "approver": "human",
+      "timestamp": "2026-12-11T01:38:00Z",
+      "decision": "ship"
+    }
+  ],
+  "total_tokens": {
+    "input": 248864,
+    "output": 39367
+  },
+  "total_budget": {
+    "input": 610000,
+    "output": 97000
+  },
+  "budget_utilization": {
+    "input_percent": 41,
+    "output_percent": 41
+  },
+  "pipeline_budget_status": "within",
+  "status": "completed",
+  "finalized": true
+}

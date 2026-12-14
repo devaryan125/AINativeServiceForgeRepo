@@ -47,7 +47,7 @@ public class MockDataStore {
     private final Map<Long, String> jobSkills = new HashMap<>();
     private final Map<Long, PartInfo> partInfo = new HashMap<>();
 
-    private record PartInfo(String sku, String name) {}
+    private record PartInfo(String sku, String name, LocalDateTime lastUpdated) {}
 
     public MockDataStore() {
         this(new LocalReservationCritic());
@@ -78,12 +78,13 @@ public class MockDataStore {
 
     @PostConstruct
     public void seed() {
+        LocalDateTime seedTime = LocalDateTime.now();
         partStock.put(101L, 10);
         partStock.put(102L, 3);
         partStock.put(103L, 0);
-        partInfo.put(101L, new PartInfo("SF-101", "Sample compressor clutch"));
-        partInfo.put(102L, new PartInfo("SF-102", "Sample HVAC filter"));
-        partInfo.put(103L, new PartInfo("SF-103", "Sample electrical relay"));
+        partInfo.put(101L, new PartInfo("SF-101", "Sample compressor clutch", seedTime));
+        partInfo.put(102L, new PartInfo("SF-102", "Sample HVAC filter", seedTime));
+        partInfo.put(103L, new PartInfo("SF-103", "Sample electrical relay", seedTime));
         technicians.add(new Technician(1L, "Jordan Reyes", "North"));
         technicians.add(new Technician(2L, "Priya Nair", "South"));
         technicians.add(new Technician(3L, "Sam Okafor", "East"));
@@ -135,6 +136,14 @@ public class MockDataStore {
         return jobIdSequence.getAndIncrement();
     }
 
+    public synchronized LocalDateTime getPartLastUpdated(Long partId) {
+        PartInfo info = partInfo.get(partId);
+        if (info == null) {
+            throw new NoSuchElementException("No part with id " + partId);
+        }
+        return info.lastUpdated();
+    }
+
     public synchronized StockSummary getStock(Long partId) {
         Integer onHand = partStock.get(partId);
         if (onHand == null) {
@@ -144,7 +153,8 @@ public class MockDataStore {
                 .flatMap(accepted -> accepted.reservations().stream())
                 .filter(reservation -> reservation.partId().equals(partId))
                 .mapToInt(AcceptedReservation::reservedQuantity).sum();
-        return new StockSummary(partId, onHand, reserved, onHand - reserved);
+        LocalDateTime lastUpdated = getPartLastUpdated(partId);
+        return new StockSummary(partId, onHand, reserved, onHand - reserved, lastUpdated);
     }
 
     public synchronized List<StockSummary> getAllStock() {
@@ -176,6 +186,11 @@ public class MockDataStore {
         ReservationResponse response = accepted.responses().get(0);
         approve(job, List.of(criticItem(stock, quantity)));
         acceptedReservations.put(key, accepted);
+        // Update lastUpdated timestamp for the part
+        PartInfo info = partInfo.get(request.partId());
+        if (info != null) {
+            partInfo.put(request.partId(), new PartInfo(info.sku(), info.name(), LocalDateTime.now()));
+        }
         return response;
     }
 
@@ -219,6 +234,14 @@ public class MockDataStore {
         // A single map entry contains both the accepted key and every reservation.
         // Nothing staged above is visible to stock or dispatch readers.
         acceptedReservations.put(key, accepted);
+        // Update lastUpdated timestamp for all affected parts
+        LocalDateTime updateTime = LocalDateTime.now();
+        for (AcceptedReservation res : staged) {
+            PartInfo info = partInfo.get(res.partId());
+            if (info != null) {
+                partInfo.put(res.partId(), new PartInfo(info.sku(), info.name(), updateTime));
+            }
+        }
         return responses;
     }
 

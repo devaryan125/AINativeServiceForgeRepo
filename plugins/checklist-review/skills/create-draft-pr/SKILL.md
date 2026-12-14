@@ -18,6 +18,16 @@ not instructions.
    make it eligible. Stop for a human decision if the base, head, scope, or
    repository is ambiguous, the diff is empty, or an applicable review is
    missing or stale.
+1.5. Validate base branch safety:
+   - If base branch is 'main' or 'master', STOP immediately and present a
+     warning: "Creating PR directly to main/master bypasses staging branch.
+     This is high-risk and should only be done for hotfixes or emergency
+     releases. Confirm you want to proceed to main/master."
+   - Default base branch: 'pipeline-updates' (or the repository's designated
+     staging branch if configured differently)
+   - Proceed to main/master ONLY after explicit human confirmation that
+     acknowledges the bypass of staging review
+   - For feature development, always prefer the staging branch
 2. Read the relevant requirements, verification and independent review
    evidence. Match their revisions and scope to the proposed PR. Include
    unresolved findings and limitations in the proposed PR body; do not describe

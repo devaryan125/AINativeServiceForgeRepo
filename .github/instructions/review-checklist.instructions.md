@@ -1,5 +1,5 @@
 ---
-applyTo: ".github/agents/review-agent.agent.md,docs/reviews/**"
+applyTo: ".claude/agents/review-agent.md,docs/reviews/**"
 ---
 
 # Code-review checklist

@@ -1,0 +1,243 @@
+{
+  "feature": "Feature 6 - Low Stock Alerts for Critical Parts",
+  "spec_file": "pipeline/features/feature-6-low-stock-alerts.md",
+  "implementation_commit": "eb5cfc39e86e71b8811fe6137004eac45def7ce0",
+  "test_timestamp": "2026-12-14T03:39:00Z",
+  "backend_tests": {
+    "file": "backend/src/test/java/com/serviceforge/controller/PartsReservationAcceptanceTest.java",
+    "framework": "JUnit 5",
+    "total_tests": 47,
+    "passed": 47,
+    "failed": 0,
+    "skipped": 0,
+    "feature_6_tests": [
+      "criticalLowStockEndpointExists",
+      "criticalPartsBelowThresholdIncluded",
+      "nonCriticalLowStockExcluded",
+      "criticalPartAboveThresholdExcluded",
+      "multipleCriticalLowPartsIncluded",
+      "emptyWhenNoCriticalPartsLow",
+      "criticalLowStockResponseShapeConsistent",
+      "criticalLowStockReusesThreshold",
+      "criticalPartWithZeroAvailable"
+    ]
+  },
+  "frontend_tests": {
+    "file": "frontend/src/app/parts-reservation/parts-reservation.component.spec.ts",
+    "framework": "Jasmine/Karma",
+    "total_tests": 30,
+    "passed": 30,
+    "failed": 0,
+    "skipped": 0,
+    "feature_6_tests": [
+      "loads critical low-stock data on component init",
+      "displays badge with count when critical parts are low",
+      "hides badge when count is zero",
+      "displays singular alert text for count of 1",
+      "shows red icon for critical low-stock parts",
+      "shows amber icon for non-critical low-stock parts",
+      "critical icon takes precedence over non-critical icon",
+      "updates badge count when parts list refreshes",
+      "updates badge count after successful reservation",
+      "isCriticalLowStock method returns correct boolean",
+      "handles critical low-stock API returning subset of low-stock parts",
+      "badge shows actual count greater than 9",
+      "clears critical alert count on error"
+    ]
+  },
+  "definition_of_done": [
+    {
+      "id": "DOD-1",
+      "requirement": "CRITICAL_PART_IDS constant exists in PartsReservationService",
+      "status": "PASS",
+      "evidence": "Backend implementation: PartsReservationService.java line 17 defines Set<Long> CRITICAL_PART_IDS = Set.of(101L, 103L)",
+      "test_id": "Visual inspection of implementation"
+    },
+    {
+      "id": "DOD-2",
+      "requirement": "GET /api/parts/critical-low-stock endpoint returns only critical parts below threshold",
+      "status": "PASS",
+      "evidence": "Backend tests verify endpoint exists, returns 200, filters correctly",
+      "test_ids": [
+        "criticalLowStockEndpointExists",
+        "criticalPartsBelowThresholdIncluded",
+        "nonCriticalLowStockExcluded",
+        "criticalPartAboveThresholdExcluded",
+        "multipleCriticalLowPartsIncluded"
+      ]
+    },
+    {
+      "id": "DOD-3",
+      "requirement": "Frontend loads critical low-stock data on component init",
+      "status": "PASS",
+      "evidence": "Frontend test verifies component calls critical-low-stock endpoint on init",
+      "test_ids": [
+        "loads critical low-stock data on component init",
+        "loads both parts lists in parallel with forkJoin"
+      ]
+    },
+    {
+      "id": "DOD-4",
+      "requirement": "Badge displays count of critical low-stock parts",
+      "status": "PASS",
+      "evidence": "Frontend tests verify badge shows count, updates on refresh, singular/plural text",
+      "test_ids": [
+        "displays badge with count when critical parts are low",
+        "displays singular alert text for count of 1",
+        "updates badge count when parts list refreshes",
+        "updates badge count after successful reservation",
+        "badge shows actual count greater than 9"
+      ]
+    },
+    {
+      "id": "DOD-5",
+      "requirement": "Badge hidden when count = 0",
+      "status": "PASS",
+      "evidence": "Frontend test verifies badge element is null when count is 0",
+      "test_ids": [
+        "hides badge when count is zero"
+      ]
+    },
+    {
+      "id": "DOD-6",
+      "requirement": "Critical low-stock parts show red icon, non-critical show amber",
+      "status": "PASS",
+      "evidence": "Frontend tests verify icon colors and precedence logic",
+      "test_ids": [
+        "shows red icon for critical low-stock parts",
+        "shows amber icon for non-critical low-stock parts",
+        "critical icon takes precedence over non-critical icon"
+      ]
+    },
+    {
+      "id": "DOD-7",
+      "requirement": "Backend and frontend tests cover all acceptance criteria",
+      "status": "PASS",
+      "evidence": "All 15 acceptance criteria mapped to passing tests",
+      "test_ids": "See acceptance_criteria mapping below"
+    }
+  ],
+  "acceptance_criteria": [
+    {
+      "id": "AC-1",
+      "requirement": "Critical parts list exists as backend constant",
+      "status": "PASS",
+      "evidence": "CRITICAL_PART_IDS constant exists in PartsReservationService.java",
+      "test_ids": ["Visual inspection confirmed"]
+    },
+    {
+      "id": "AC-2",
+      "requirement": "Critical low-stock endpoint exists",
+      "status": "PASS",
+      "evidence": "GET /api/parts/critical-low-stock returns 200 with StockSummary list",
+      "test_ids": ["criticalLowStockEndpointExists"]
+    },
+    {
+      "id": "AC-3",
+      "requirement": "Critical filtering: Only critical parts below threshold included",
+      "status": "PASS",
+      "evidence": "Part 101 (critical, available 3) included",
+      "test_ids": ["criticalPartsBelowThresholdIncluded"]
+    },
+    {
+      "id": "AC-4",
+      "requirement": "Non-critical excluded",
+      "status": "PASS",
+      "evidence": "Part 102 (non-critical, available 3) excluded from critical-low-stock",
+      "test_ids": ["nonCriticalLowStockExcluded"]
+    },
+    {
+      "id": "AC-5",
+      "requirement": "Critical but not low excluded",
+      "status": "PASS",
+      "evidence": "Part 101 (critical, available 10) excluded when above threshold",
+      "test_ids": ["criticalPartAboveThresholdExcluded"]
+    },
+    {
+      "id": "AC-6",
+      "requirement": "Multiple critical low parts",
+      "status": "PASS",
+      "evidence": "Parts 101 and 103 (both critical, low) included; Part 102 (non-critical, low) excluded",
+      "test_ids": ["multipleCriticalLowPartsIncluded"]
+    },
+    {
+      "id": "AC-7",
+      "requirement": "Empty critical list",
+      "status": "PASS",
+      "evidence": "When no critical parts low, endpoint returns empty list",
+      "test_ids": ["emptyWhenNoCriticalPartsLow"]
+    },
+    {
+      "id": "AC-8",
+      "requirement": "All critical parts adequate stock",
+      "status": "PASS",
+      "evidence": "When all critical parts >= threshold, endpoint returns empty list",
+      "test_ids": ["emptyWhenNoCriticalPartsLow"]
+    },
+    {
+      "id": "AC-9",
+      "requirement": "Badge displays count",
+      "status": "PASS",
+      "evidence": "Badge shows '2 critical low stock alerts' when 2 parts are critical low",
+      "test_ids": ["displays badge with count when critical parts are low"]
+    },
+    {
+      "id": "AC-10",
+      "requirement": "Badge shows zero or hidden",
+      "status": "PASS",
+      "evidence": "Badge element is null when count = 0",
+      "test_ids": ["hides badge when count is zero"]
+    },
+    {
+      "id": "AC-11",
+      "requirement": "Badge updates on refresh",
+      "status": "PASS",
+      "evidence": "Badge count increments after reservation reduces critical part below threshold",
+      "test_ids": ["updates badge count after successful reservation"]
+    },
+    {
+      "id": "AC-12",
+      "requirement": "Visual distinction in list",
+      "status": "PASS",
+      "evidence": "Critical low parts show .critical-low-stock-warning (red), non-critical show .low-stock-warning (amber)",
+      "test_ids": [
+        "shows red icon for critical low-stock parts",
+        "shows amber icon for non-critical low-stock parts"
+      ]
+    },
+    {
+      "id": "AC-13",
+      "requirement": "Critical icon only for critical low parts",
+      "status": "PASS",
+      "evidence": "Part 101 (critical, available 10) has no warning icon when above threshold",
+      "test_ids": ["shows amber icon for non-critical low-stock parts verifies no critical icon"]
+    },
+    {
+      "id": "AC-14",
+      "requirement": "Response shape consistency",
+      "status": "PASS",
+      "evidence": "Critical-low-stock response uses same StockSummary fields as /api/parts",
+      "test_ids": ["criticalLowStockResponseShapeConsistent"]
+    },
+    {
+      "id": "AC-15",
+      "requirement": "Threshold reuse",
+      "status": "PASS",
+      "evidence": "Uses LOW_STOCK_THRESHOLD = 5 with < comparison (available=4 included, available=5 excluded)",
+      "test_ids": ["criticalLowStockReusesThreshold"]
+    }
+  ],
+  "edge_cases_verified": [
+    "Part is critical but available equals threshold (excluded)",
+    "Part is critical with available 0 (included)",
+    "Badge with count > 9 displays actual number",
+    "Frontend loads before critical-low-stock endpoint ready (error handling)",
+    "Critical icon takes precedence over non-critical icon"
+  ],
+  "traceability": {
+    "spec_sha256": "25eba9a94fe1d8b5271c48646257244d048ca0c22eec3f98a35760d76e939faf",
+    "all_dod_items_satisfied": true,
+    "all_acceptance_criteria_satisfied": true,
+    "test_coverage": "100%"
+  }
+}

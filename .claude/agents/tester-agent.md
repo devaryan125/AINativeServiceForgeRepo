@@ -44,6 +44,28 @@ You are the verification step of this repo's "develop this feature" pipeline (se
 
 Test code and captured output, plus a report mapping each acceptance criterion and Definition-of-Done item to its result and test evidence. Follow the human approval and commit gates in `pipeline/orchestration.md`.
 
+## Token Usage Reporting
+
+If your agent interface provides token usage information, report it in your handoff:
+
+```json
+{
+  "stage": "tester",
+  "output": "tests committed",
+  "tokens_used": {
+    "input": 98234,
+    "output": 19123
+  },
+  "timestamp": "2024-01-15T12:30:00Z",
+  "files_changed": ["backend/src/test/...", "frontend/src/app/..."],
+  "status": "success"
+}
+```
+
+Write this to the handoff path provided by the orchestrator. Token reporting
+enables budget tracking and cost optimization. If token counts are not available
+from your agent interface, the orchestrator will estimate them.
+
 ## Evaluation criteria
 
 - Does every acceptance criterion and Definition-of-Done item have a passing test, or an explicitly reported gap?

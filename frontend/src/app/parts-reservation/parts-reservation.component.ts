@@ -1,5 +1,5 @@
 import { Component, OnInit } from '@angular/core';
-import { Observable } from 'rxjs';
+import { forkJoin, Observable } from 'rxjs';
 import { Job } from '../models/job.model';
 import { ReservationResponse, StockSummary } from '../models/reservation.model';
 import { PartsReservationService } from '../services/parts-reservation.service';
@@ -15,6 +15,9 @@ export class PartsReservationComponent implements OnInit {
   partId: number | null = null;
   quantity: number | null = null;
   parts: StockSummary[] = [];
+  lowStockPartIds: Set<number> = new Set();
+  criticalLowStockPartIds: Set<number> = new Set();
+  criticalAlertCount: number = 0;
   result: ReservationResponse | null = null;
   error = '';
   partsError = '';
@@ -33,16 +36,26 @@ export class PartsReservationComponent implements OnInit {
     const request = ++this.partsRequest;
     this.partsError = '';
     this.loadingParts = true;
-    this.reservations.allStock().subscribe({
-      next: parts => {
+    forkJoin({
+      allParts: this.reservations.allStock(),
+      lowStockParts: this.reservations.lowStock(),
+      criticalLowStockParts: this.reservations.criticalLowStock()
+    }).subscribe({
+      next: ({ allParts, lowStockParts, criticalLowStockParts }) => {
         if (request === this.partsRequest) {
-          this.parts = parts;
+          this.parts = allParts;
+          this.lowStockPartIds = new Set(lowStockParts.map(p => p.partId));
+          this.criticalLowStockPartIds = new Set(criticalLowStockParts.map(p => p.partId));
+          this.criticalAlertCount = criticalLowStockParts.length;
           this.loadingParts = false;
         }
       },
       error: error => {
         if (request === this.partsRequest) {
           this.parts = [];
+          this.lowStockPartIds = new Set();
+          this.criticalLowStockPartIds = new Set();
+          this.criticalAlertCount = 0;
           this.partsError = this.reservations.errorMessage(error);
           this.loadingParts = false;
         }
@@ -52,6 +65,14 @@ export class PartsReservationComponent implements OnInit {
 
   selectPart(partId: number): void {
     this.partId = partId;
+  }
+
+  isLowStock(partId: number): boolean {
+    return this.lowStockPartIds.has(partId);
+  }
+
+  isCriticalLowStock(partId: number): boolean {
+    return this.criticalLowStockPartIds.has(partId);
   }
 
   loadJobs(): void {

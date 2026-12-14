@@ -3,6 +3,7 @@ export interface StockSummary {
   onHand: number;
   reserved: number;
   available: number;
+  lastUpdated?: string;
 }
 
 export interface ReservationRequest {

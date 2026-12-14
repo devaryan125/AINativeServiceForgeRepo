@@ -2,6 +2,10 @@
   <h2>Parts Reservation</h2>
   <p>Mock inventory and reservations reset when the backend restarts.</p>
   <h3>Parts stock</h3>
+  <div class="critical-alert-badge" *ngIf="criticalAlertCount > 0" role="status" aria-live="polite">
+    <span class="badge-icon">⚠️</span>
+    <span class="badge-text">{{ criticalAlertCount }} critical low stock alert{{ criticalAlertCount > 1 ? 's' : '' }}</span>
+  </div>
   <button type="button" (click)="loadParts()" [disabled]="loadingParts">Refresh parts</button>
   <p *ngIf="loadingParts">Loading parts...</p>
   <p class="error" *ngIf="partsError" role="alert">Could not load parts: {{ partsError }}</p>
@@ -9,14 +13,19 @@
   <div class="stock-table" *ngIf="parts.length > 0">
     <table>
       <thead>
-        <tr><th>Part ID</th><th>On hand</th><th>Reserved</th><th>Available</th><th>Status</th><th></th></tr>
+        <tr><th>Part ID</th><th>On hand</th><th>Reserved</th><th>Available</th><th>Last Updated</th><th>Status</th><th></th></tr>
       </thead>
       <tbody>
         <tr *ngFor="let part of parts">
-          <td>{{ part.partId }}</td>
+          <td>
+            <span *ngIf="isCriticalLowStock(part.partId)" class="critical-low-stock-warning" aria-label="Critical low stock" title="Critical low stock">⚠️</span>
+            <span *ngIf="!isCriticalLowStock(part.partId) && isLowStock(part.partId)" class="low-stock-warning" aria-label="Low stock" title="Low stock">⚠️</span>
+            {{ part.partId }}
+          </td>
           <td>{{ part.onHand }}</td>
           <td>{{ part.reserved }}</td>
           <td>{{ part.available }}</td>
+          <td>{{ part.lastUpdated | date:'yyyy-MM-dd HH:mm' }}</td>
           <td>{{ part.available > 0 ? 'Available' : 'Out of stock' }}</td>
           <td><button type="button" (click)="selectPart(part.partId)">Use part {{ part.partId }}</button></td>
         </tr>

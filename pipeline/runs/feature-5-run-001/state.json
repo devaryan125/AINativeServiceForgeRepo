@@ -1,0 +1,100 @@
+{
+  "run_id": "feature-5-run-001",
+  "feature_number": 5,
+  "intent": "Add GET /api/parts/low-stock endpoint that returns parts with quantity below a configurable threshold, and display a warning indicator in the frontend parts list",
+  "created_at": "2026-12-13T21:15:00Z",
+  "current_stage": "complete",
+  "stages": {
+    "preflight": {
+      "status": "complete",
+      "timestamp": "2026-12-13T21:15:30Z",
+      "checks_passed": 9,
+      "checks_warned": 1,
+      "mcp_mode": "fixture",
+      "hooks_verified": true,
+      "tokens": {"input": 4800, "output": 1900}
+    },
+    "ba": {
+      "status": "complete",
+      "timestamp": "2026-12-13T21:18:00Z",
+      "tokens": {"input": 25000, "output": 1500},
+      "budget": {"input": 80000, "output": 15000},
+      "budget_status": "within",
+      "output": "pipeline/features/feature-5-low-stock-warning.md",
+      "commit": "24095ce"
+    },
+    "design": {
+      "status": "complete",
+      "timestamp": "2026-12-13T21:25:00Z",
+      "tokens": {"input": 58000, "output": 11500},
+      "budget": {"input": 60000, "output": 12000},
+      "budget_status": "within",
+      "output": "pipeline/planning/feature-5-low-stock-warning/implementation-plan.md"
+    },
+    "developer": {
+      "status": "complete",
+      "timestamp": "2026-12-13T21:35:00Z",
+      "tokens": {"input": 27231, "output": 2856},
+      "budget": {"input": 200000, "output": 30000},
+      "budget_status": "within",
+      "time_minutes": 15,
+      "time_limit_minutes": 60,
+      "commit": "f652c82",
+      "files_changed": 6
+    },
+    "tester": {
+      "status": "complete",
+      "timestamp": "2026-12-13T21:45:00Z",
+      "tokens": {"input": 55431, "output": 7250},
+      "budget": {"input": 100000, "output": 20000},
+      "budget_status": "within",
+      "time_minutes": 30,
+      "time_limit_minutes": 45,
+      "backend_tests": {"total": 38, "new": 11, "passed": 38, "failed": 0},
+      "frontend_tests": {"total": 17, "new": 7, "passed": 17, "failed": 0},
+      "acceptance_criteria_pass": "15/15",
+      "definition_of_done_pass": "7/7"
+    },
+    "reviewer": {
+      "status": "complete",
+      "timestamp": "2026-12-13T21:50:00Z",
+      "tokens": {"input": 35787, "output": 8000},
+      "budget": {"input": 150000, "output": 15000},
+      "budget_status": "within",
+      "review_level": "medium",
+      "findings_count": 5,
+      "findings_severity": {"high": 0, "medium": 1, "low": 4},
+      "verdict": "SHIP_RECOMMENDED",
+      "output": "docs/reviews/feature-5-review.md"
+    },
+    "memory": {
+      "status": "complete",
+      "timestamp": "2026-12-13T21:53:00Z",
+      "tokens": {"input": 2000, "output": 500},
+      "budget": {"input": 10000, "output": 2000},
+      "budget_status": "within",
+      "decision_log": "pipeline/decisions/feature-5-decisions.md",
+      "note": "Decision log created and committed. Full memory pipeline integration deferred for training boilerplate."
+    }
+  },
+  "approvals": {
+    "spec": {
+      "approved": true,
+      "timestamp": "2026-12-13T21:20:00Z",
+      "approver": "human"
+    },
+    "design": {
+      "approved": true,
+      "timestamp": "2026-12-13T21:28:00Z",
+      "approver": "human"
+    },
+    "completion": {
+      "approved": true,
+      "decision": "SHIP",
+      "timestamp": "2026-12-13T21:52:00Z",
+      "approver": "human"
+    }
+  },
+  "total_tokens": {"input": 208249, "output": 33506},
+  "status": "ready_for_delivery"
+}

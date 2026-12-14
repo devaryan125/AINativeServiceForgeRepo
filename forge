@@ -1,0 +1,14 @@
+#!/bin/bash
+# ServiceForge Orchestration CLI Wrapper
+# Convenience script for running the forge.py orchestrator
+#
+# Usage:
+#   ./forge "develop this feature: add login"    # Natural prompt (recommended)
+#   ./forge develop "add login"                  # Command format
+#   ./forge status                                # Status command
+
+# Get the directory where this script is located
+SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
+
+# Run the forge.py module
+python3 -m pipeline.forge "$@"

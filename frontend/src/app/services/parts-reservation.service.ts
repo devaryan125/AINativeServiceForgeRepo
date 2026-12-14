@@ -26,6 +26,14 @@ export class PartsReservationService {
     return this.http.get<StockSummary[]>(`${this.baseUrl}/parts`);
   }
 
+  lowStock(): Observable<StockSummary[]> {
+    return this.http.get<StockSummary[]>(`${this.baseUrl}/parts/low-stock`);
+  }
+
+  criticalLowStock(): Observable<StockSummary[]> {
+    return this.http.get<StockSummary[]>(`${this.baseUrl}/parts/critical-low-stock`);
+  }
+
   reserve(partId: number | null, jobId: number | null, quantity: number | null): Observable<ReservationResponse> {
     if (partId === null || jobId === null || quantity === null
         || !Number.isSafeInteger(partId) || partId <= 0

@@ -44,6 +44,28 @@ Before committing, inspect the index and worktree and stage only intended
 implementation files. If the commit cannot be isolated from existing changes,
 stop and report it; never reset or discard user work.
 
+## Token Usage Reporting
+
+If your agent interface provides token usage information, report it in your handoff:
+
+```json
+{
+  "stage": "developer",
+  "output": "code committed",
+  "tokens_used": {
+    "input": 187456,
+    "output": 28934
+  },
+  "timestamp": "2024-01-15T11:45:00Z",
+  "files_changed": ["backend/src/main/java/...", "frontend/src/app/..."],
+  "status": "success"
+}
+```
+
+Write this to the handoff path provided by the orchestrator. Token reporting
+enables budget tracking and cost optimization. If token counts are not available
+from your agent interface, the orchestrator will estimate them.
+
 ## Evaluation criteria
 
 - Does the implementation match the spec's "in scope" exactly, without absorbing "out of scope" items?
