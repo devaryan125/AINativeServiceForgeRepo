@@ -146,7 +146,7 @@ async def probe_backend():
             response.raise_for_status()
     except (httpx.HTTPError, httpx.InvalidURL) as exc:
         raise ValueError(f"Live MCP backend at {origin} is unreachable or returned an unsuccessful HTTP status; "
-                         "start/check the backend separately, then rerun preflight") from exc
+                         "start/check the backend separately, then rerun precheck") from exc
     try:
         policy = DispatchPolicy.model_validate(response.json())
     except ValueError as exc:
@@ -162,17 +162,17 @@ def backend_readiness():
     try:
         return asyncio.run(asyncio.wait_for(probe_backend(), timeout=LIVE_BACKEND_TIMEOUT_SECONDS))
     except TimeoutError as exc:
-        raise ValueError(f"Live MCP backend preflight exceeded {LIVE_BACKEND_TIMEOUT_SECONDS} seconds") from exc
+        raise ValueError(f"Live MCP backend precheck exceeded {LIVE_BACKEND_TIMEOUT_SECONDS} seconds") from exc
 
 
 def run(state, state_path, config_path, root=ROOT):
     root, config_path = Path(root).resolve(), Path(config_path).resolve()
-    reports = state.setdefault("preflights", [])
+    reports = state.setdefault("prechecks", [])
     handoffs = Path(state_path).resolve().parent / "handoffs"
-    previous = [int(path.name.split("-")[-1]) for path in handoffs.glob("preflight-*")
-                if re.fullmatch(r"preflight-\d+", path.name)]
+    previous = [int(path.name.split("-")[-1]) for path in handoffs.glob("precheck-*")
+                if re.fullmatch(r"precheck-\d+", path.name)]
     number = max([len(reports), *previous]) + 1
-    output = handoffs / f"preflight-{number:03}"
+    output = handoffs / f"precheck-{number:03}"
     output.mkdir(parents=True, exist_ok=False)
     checks, config, captured = [], None, {}
 
@@ -189,7 +189,7 @@ def run(state, state_path, config_path, root=ROOT):
         config = json.loads(config_path.read_text(encoding="utf-8"))
         for key in ("intent", "repository", "environment", "feature"):
             if not isinstance(config[key], str) or not config[key].strip():
-                raise ValueError(f"Missing preflight context: {key}")
+                raise ValueError(f"Missing precheck context: {key}")
         return {"intent": config["intent"], "feature": config["feature"],
                 "repository": config["repository"], "environment": config["environment"]}
 
@@ -228,7 +228,7 @@ def run(state, state_path, config_path, root=ROOT):
             except ERRORS as exc:
                 checks.append({"id": name, "status": "blocked", "reason": str(exc)})
     else:
-        checks.append({"id": "dependent-checks", "status": "blocked", "reason": "Fix preflight configuration first"})
+        checks.append({"id": "dependent-checks", "status": "blocked", "reason": "Fix precheck configuration first"})
     passed = all(check["status"] in {"passed", "not-applicable"} for check in checks)
     report = {"version": 1, "checked_at": datetime.now(timezone.utc).isoformat(),
               "status": "passed" if passed else "blocked", "checks": checks,
@@ -241,33 +241,33 @@ def run(state, state_path, config_path, root=ROOT):
     record = {"status": report["status"], "report": str(path), "sha256": digest(path),
               "config": str(config_path)}
     reports.append(record)
-    return {"preflight": record["status"], "report": str(path),
+    return {"precheck": record["status"], "report": str(path),
             "next_action": "recover" if passed else "inspect report and fix the blocker"}
 
 
 def readiness(state, root=ROOT):
     try:
-        if not state.get("preflights"):
-            raise ValueError("No preflight report; run the automatic preflight gate before invoking workers")
-        record = state["preflights"][-1]
+        if not state.get("prechecks"):
+            raise ValueError("No precheck report; run the automatic precheck gate before invoking workers")
+        record = state["prechecks"][-1]
         if record["status"] != "passed" or digest(record["report"]) != record["sha256"]:
-            raise ValueError("Preflight failed or its report changed; inspect it before rerunning")
+            raise ValueError("Precheck failed or its report changed; inspect it before rerunning")
         report = json.loads(Path(record["report"]).read_text(encoding="utf-8"))
         config = report["configuration"]
         root = Path(root).resolve()
         current = bindings(Path(record["config"]), config, root)
         if (not matching_bindings(state, report["bindings"], current)
                 or workspace(root, config) != report["context"] or tools() != report["tools"]):
-            raise ValueError("Preflight is stale: configuration, repository, tools, memory or source bindings changed")
+            raise ValueError("Precheck is stale: configuration, repository, tools, memory or source bindings changed")
         host(config)
         hook(config, root)
         status, detail = integration("live-mcp", config, state["require_live"])
         if status == "passed" and detail["backend"]["base_url"] != report["live_backend"]["base_url"]:
-            raise ValueError("Live MCP backend origin changed; rerun preflight for the selected backend")
+            raise ValueError("Live MCP backend origin changed; rerun precheck for the selected backend")
         if digest(report["memory"]["receipt"]) != report["memory"]["sha256"]:
-            raise ValueError("Preflight memory receipt changed")
+            raise ValueError("Precheck memory receipt changed")
     except ERRORS as exc:
-        return {"next_stage": "preflight", "reason": str(exc), "blocked": True, "attempts_used": 0}
+        return {"next_stage": "precheck", "reason": str(exc), "blocked": True, "attempts_used": 0}
     return None
 
 

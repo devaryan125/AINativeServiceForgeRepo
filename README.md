@@ -86,8 +86,8 @@ forge.bat "develop this feature: <what you want to build>"         # Windows CMD
 python -m pipeline.forge develop "<what you want to build>"
 ```
 
-The CLI initializes a run and attempts preflight; it does not invoke agents.
-Its current preflight call has no configuration and will fail. Chat triggers
+The CLI initializes a run and attempts precheck; it does not invoke agents.
+Its current precheck call has no configuration and will fail. Chat triggers
 still use the interactive host and its readiness and approval gates.
 
 The conversational trigger is documented for:
@@ -105,7 +105,7 @@ The conversational trigger is documented for:
 
 **What happens next:**
 The AI will automatically follow a complete orchestration pipeline:
-Preflight → BA (spec) → Design → Developer → Tester → Reviewer → Delivery
+Precheck → BA (spec) → Design → Developer → Tester → Reviewer → Delivery
 
 You'll approve at 3 key points: Spec, Design, and Completion.
 

@@ -13,3 +13,6 @@ frontend/.angular/
 
 # Claude Code local settings (allow project settings.json to be tracked)
 .claude/settings.local.json
+
+# Pipeline run artifacts (state, handoffs, evidence)
+pipeline/runs/

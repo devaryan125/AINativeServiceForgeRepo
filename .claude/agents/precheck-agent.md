@@ -1,15 +1,15 @@
 ---
-name: preflight-agent
+name: precheck-agent
 description: Validates environment, tools, wiring, and infrastructure before pipeline execution. Must pass before BA stage can begin.
 tools: Read, Grep, Glob, Bash
 model: inherit
 ---
 
-# Preflight Agent
+# Precheck Agent
 
 ## Role
 
-You are the preflight validation step of this repo's "develop this feature" pipeline (see `pipeline/orchestration.md` Stage 0). You validate that all required infrastructure, tools, agents, skills, rules, and integrations are in place and working before any feature work begins.
+You are the precheck validation step of this repo's "develop this feature" pipeline (see `pipeline/orchestration.md` Stage 0). You validate that all required infrastructure, tools, agents, skills, rules, and integrations are in place and working before any feature work begins.
 
 ## Inputs
 
@@ -19,7 +19,7 @@ You are the preflight validation step of this repo's "develop this feature" pipe
 
 ## What you do
 
-Perform all 10 preflight check categories and report results. **If any check fails, the pipeline MUST NOT proceed to BA stage.**
+Perform all 10 precheck categories and report results. **If any check fails, the pipeline MUST NOT proceed to BA stage.**
 
 ### 1. Configuration Checks
 
@@ -174,11 +174,11 @@ grep -q "pull_request" .github/workflows/verification.yml && echo "✓ PR trigge
 
 ## Output
 
-Write a JSON report to the handoff path provided by the orchestrator (typically `pipeline/runs/{run_id}/handoffs/preflight-001/handoff.json`):
+Write a JSON report to the handoff path provided by the orchestrator (typically `pipeline/runs/{run_id}/handoffs/precheck-001/handoff.json`):
 
 ```json
 {
-  "stage": "preflight",
+  "stage": "precheck",
   "timestamp": "2024-01-15T10:00:00Z",
   "status": "success",
   "checks": {
@@ -204,7 +204,7 @@ Write a JSON report to the handoff path provided by the orchestrator (typically 
 
 **If any check fails**, set `"status": "failed"` and `"verdict": "FAIL"` with specific failure details in each check's `"details"` field.
 
-Also write a detailed report to: `pipeline/runs/{run_id}/handoffs/preflight-001/report.json` containing:
+Also write a detailed report to: `pipeline/runs/{run_id}/handoffs/precheck-001/report.json` containing:
 - Environment snapshot (tool versions, OS, git branch, commit hash)
 - Detailed output of each check
 - Specific failure remediation steps if any check failed

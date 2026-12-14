@@ -21,133 +21,117 @@ The above import brings in the tool-agnostic project rules. Everything below is 
 
 **YOU MUST IMMEDIATELY DO THIS (NO EXCEPTIONS):**
 
-**USE controls.py + Agent() PATTERN - DETERMINISTIC ENFORCEMENT:**
+**USE pipeline/orchestrate_for_claude.py - DETERMINISTIC ENFORCEMENT:**
 
-```python
-from pipeline import controls
-from pipeline.token_tracker import TokenTracker
-from pathlib import Path
-import subprocess
-import json
+This wrapper script handles all controls.py integration automatically.
 
-# Extract intent from trigger phrase
-intent = "Low stock warning system"  # from user message
+**STEP 1: Initialize the feature**
 
-# Determine feature number and paths
-feature_number = 6  # detect from existing features + 1
-slug = "low-stock-alerts"  # from intent
-spec_path = f"pipeline/features/feature-{feature_number}-{slug}.md"
-design_path = f"pipeline/planning/feature-{feature_number}-{slug}/implementation-plan.md"
-state_path = f"pipeline/runs/feature-{feature_number}-run-001/state.json"
+```bash
+python pipeline/orchestrate_for_claude.py init "<intent>"
+```
 
-# STEP 1: Initialize run structure (creates directories, state.json)
-state = controls.initialize_state(
-    path=state_path,
-    spec=spec_path,
-    design=design_path,
-    run_preflight=False  # We'll invoke preflight-agent next
-)
+This automatically:
+- Detects next feature number
+- Creates spec/design/state paths
+- Runs `controls.initialize_state()` with precheck
+- Returns all paths you need
 
-# STEP 2: Create preflight config
-config_path = Path(state_path).parent / "preflight-config.json"
-# (see forge.py create_preflight_config() for config structure)
+**STEP 2-N: For each stage, follow this exact pattern:**
 
-# STEP 3: Invoke preflight-agent (validates environment)
-Agent(subagent_type="preflight-agent",
-      description="Validate environment",
-      prompt=f"Run all 10 preflight checks. Write report to: {Path(state_path).parent / 'handoffs/preflight-001/handoff.json'}")
+```bash
+# 1. Prepare stage (calls controls.begin + memory retrieval if needed)
+python pipeline/orchestrate_for_claude.py stage prepare <stage> <state_path>
 
-# STEP 4: Verify preflight passed
-if not state["preflights"] or state["preflights"][-1]["status"] != "passed":
-    raise RuntimeError("Preflight failed - fix issues before continuing")
+# 2. Call the agent (you do this with Agent tool)
+Agent(subagent_type="<stage>-agent", description="...", prompt="...")
 
-# STEP 5-N: For each stage, use this pattern:
-tracker = TokenTracker()
+# 3. Finish stage (calls controls.finish with token tracking)
+python pipeline/orchestrate_for_claude.py stage finish <stage> <state_path> \
+    --output <file1> --output <file2> \
+    --input-tokens <N> --output-tokens <N> \
+    [--evidence <dir>] [--mapping <file>] [--report <file>]
+```
 
-# BA stage (with memory retrieval)
-subprocess.run(["python", "-m", "memory_pipeline.pipeline_step", "retrieve",
-                "--topic", "parts inventory", "--scope", "ba", "--max-results", "10"])
-controls.begin(state, "ba", tracker=tracker)
-Agent(subagent_type="ba-agent", description="Create spec", prompt=intent)
-controls.finish(state, "ba", outputs=(spec_path,), 
-                tracker=tracker, input_tokens=X, output_tokens=Y)
+**Full sequence:**
+
+```bash
+# Init
+result=$(python pipeline/orchestrate_for_claude.py init "MCP server health check endpoint")
+state_path=$(echo $result | jq -r .state_path)
+spec_path=$(echo $result | jq -r .spec_path)
+
+# BA stage
+python pipeline/orchestrate_for_claude.py stage prepare ba $state_path
+Agent(subagent_type="ba-agent", description="Create spec", prompt="MCP server health check endpoint")
+python pipeline/orchestrate_for_claude.py stage finish ba $state_path \
+    --output $spec_path --input-tokens 5000 --output-tokens 2000
+
 # Human approval gate
-response = AskUserQuestion("Approve spec?")
+AskUserQuestion("Approve spec?")
 
 # Design stage
-controls.begin(state, "design", tracker=tracker)
-Agent(subagent_type="design-agent", description="Create plan", prompt=f"Spec: {spec_path}")
-controls.finish(state, "design", outputs=(design_path,), 
-                tracker=tracker, input_tokens=X, output_tokens=Y)
-# Human approval gate
-response = AskUserQuestion("Approve design?")
+python pipeline/orchestrate_for_claude.py stage prepare design $state_path
+Agent(subagent_type="design-agent", description="Create plan", prompt="See spec: $spec_path")
+python pipeline/orchestrate_for_claude.py stage finish design $state_path \
+    --output $design_path --input-tokens 7000 --output-tokens 3000
 
-# Developer stage (with memory retrieval + time tracking)
-subprocess.run(["python", "-m", "memory_pipeline.pipeline_step", "retrieve",
-                "--topic", "implementation patterns", "--scope", "developer", "--max-results", "10"])
-controls.begin(state, "developer", tracker=tracker)
-Agent(subagent_type="developer-agent", description="Implement code", prompt=f"Spec: {spec_path}")
-controls.finish(state, "developer", outputs=("code",), 
-                tracker=tracker, input_tokens=X, output_tokens=Y)
+# Human approval gate
+AskUserQuestion("Approve design?")
+
+# Developer stage
+python pipeline/orchestrate_for_claude.py stage prepare developer $state_path
+Agent(subagent_type="developer-agent", description="Implement", prompt="See spec: $spec_path")
+python pipeline/orchestrate_for_claude.py stage finish developer $state_path \
+    --output <code_files> --input-tokens 15000 --output-tokens 8000
 
 # Tester stage
-controls.begin(state, "tester", tracker=tracker)
-Agent(subagent_type="tester-agent", description="Write tests", prompt=f"Spec: {spec_path}")
-controls.finish(state, "tester", outputs=("tests",), 
-                evidence="pipeline/runs/.../verification/",
-                mapping="pipeline/runs/.../traceability.json",
-                tracker=tracker, input_tokens=X, output_tokens=Y)
+python pipeline/orchestrate_for_claude.py stage prepare tester $state_path
+Agent(subagent_type="tester-agent", description="Write tests", prompt="See spec: $spec_path")
+python pipeline/orchestrate_for_claude.py stage finish tester $state_path \
+    --output <test_files> --evidence <evidence_dir> --mapping <mapping_file> \
+    --input-tokens 10000 --output-tokens 5000
 
 # Reviewer stage
-controls.begin(state, "reviewer", tracker=tracker)
-Agent(subagent_type="review-agent", description="Review code", prompt=f"Spec: {spec_path}")
-controls.finish(state, "reviewer", outputs=("review",),
-                report="pipeline/runs/.../review-report.md",
-                tracker=tracker, input_tokens=X, output_tokens=Y)
+python pipeline/orchestrate_for_claude.py stage prepare reviewer $state_path
+# (prepare will tell you the exact spec/design/evidence/traceability paths)
+Agent(subagent_type="review-agent", description="Review", prompt="Review this feature...")
+# review-agent returns review text (read-only agent)
+# YOU must save the review text to a file (e.g., docs/reviews/feature-N-review.md)
+python pipeline/orchestrate_for_claude.py stage finish reviewer $state_path \
+    --output <review_file_path> --report <review_file_path> \
+    --input-tokens 8000 --output-tokens 4000
 
 # Human ship decision
-response = AskUserQuestion("Ship decision?")
-controls.approve(state, "completion", decision_ref="human-approval-timestamp")
+AskUserQuestion("Ship decision?")
 
-# STEP FINAL: Finalization (MANDATORY)
-controls.finalize(
-    state_path=state_path,
-    run_id=f"feature-{feature_number}-run-001",
-    decision_ref="completion-gate",
-    memory_outcome="written",  # or "no-eligible-decisions"
-    generate_report=True  # Auto-generates PIPELINE-REPORT.md
-)
+# Finalize (calls controls.finalize + generates PIPELINE-REPORT.md)
+python -m pipeline.controls finalize \
+    --state $state_path \
+    --run-id feature-7-run-001 \
+    --memory-outcome written
 ```
 
 **This pattern enforces ALL requirements automatically:**
 
-1. ✅ **controls.initialize_state()** - creates run structure
-2. ✅ **preflight-agent** - validates environment (MUST pass)
-3. ✅ **ba-agent** - with memory retrieval, token tracking via controls.begin/finish
-4. ✅ Human approval gate (spec)
-5. ✅ **design-agent** - with token tracking
-6. ✅ Human approval gate (design)
-7. ✅ **developer-agent** - with memory retrieval, token + time tracking (60min limit enforced by controls.finish)
-8. ✅ **tester-agent** - with token + time tracking (45min limit)
-9. ✅ **reviewer-agent** - with token tracking
-10. ✅ Human ship decision
-11. ✅ **controls.finalize()** - validates deliverables, generates PIPELINE-REPORT.md with generator signature
+1. ✅ **orchestrate init** - creates run structure via controls.initialize_state()
+2. ✅ **precheck** - runs automatically in init (MUST pass)
+3. ✅ **prepare/finish** - wraps controls.begin/finish with full enforcement
+4. ✅ **Memory retrieval** - automatic in prepare for ba/developer
+5. ✅ **Token tracking** - captured in finish calls
+6. ✅ **Time tracking** - automatic via controls.begin/finish
+7. ✅ **Retry limits** - enforced by controls.begin
+8. ✅ **Handoff files** - generated by controls.finish
+9. ✅ **Stage contracts** - validated by controls.finish
+10. ✅ **controls.finalize()** - generates PIPELINE-REPORT.md
 
-**All enforcement happens inside controls.begin() and controls.finish():**
-- Token budget checks (auto-enforced)
-- Time limit validation (auto-enforced)
-- Retry limit enforcement (auto-enforced)
-- Handoff file generation (auto-generated)
-- State validation (auto-validated)
-- Stage contracts (auto-checked)
+**All enforcement happens inside the wrapper which calls controls.py correctly.**
 
 **YOU MUST NOT DO ANY OF THESE:**
 
-❌ **Call Agent() without controls.begin/finish wrapper** - enforcement won't happen
-❌ Call initialize_state() AFTER preflight-agent (must be BEFORE)
-❌ Call initialize_state() with run_preflight=True (we invoke preflight-agent manually)
-❌ Skip preflight-agent (it must run first after initialize_state)
-❌ Skip memory retrieval (BA and Developer stages - use subprocess to call memory_pipeline)
+❌ **Call Agent() without orchestrate_for_claude.py prepare/finish wrapper** - enforcement won't happen
+❌ Skip the init step (use `orchestrate_for_claude.py init` first)
+❌ Skip memory retrieval (automatic in prepare for BA and Developer stages)
 ❌ Skip controls.finalize() (Stage 6.5 is MANDATORY - generates PIPELINE-REPORT.md)
 ❌ Manually create PIPELINE-REPORT.md (must be auto-generated by controls.finalize)
 ❌ Skip human approval gates (spec, design, ship decision)
@@ -155,8 +139,9 @@ controls.finalize(
 ❌ Ask clarifying questions before starting  
 ❌ Write code yourself  
 ❌ Skip any stage  
-❌ Call `python -m pipeline.forge` (that's for external CLI use only)  
-❌ Deviate from the controls.begin/Agent/controls.finish pattern  
+❌ Call `python -m pipeline.forge` (that's for external CLI use only)
+❌ Call controls.py functions directly inline (you can't execute Python - use the wrapper)
+❌ Deviate from the orchestrate/prepare/Agent/finish pattern  
 
 **WHY THIS IS CRITICAL:**
 

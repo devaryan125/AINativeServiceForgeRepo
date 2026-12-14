@@ -13,20 +13,20 @@ Any of these trigger phrases:
 - "create this feature: `<intent>`"
 - "add this feature: `<intent>`"
 
-...must go through `pipeline/orchestration.md` stages in order: Preflight → BA → Design → Developer → Tester → Reviewer. See [`.ai-instructions.md`](.ai-instructions.md) for the complete platform-agnostic trigger specification.
+...must go through `pipeline/orchestration.md` stages in order: Precheck → BA → Design → Developer → Tester → Reviewer. See [`.ai-instructions.md`](.ai-instructions.md) for the complete platform-agnostic trigger specification.
 
 In a supported VS Code Copilot session, act as
 the orchestrator described there and coordinate the existing agents and human
-gates. Always invoke preflight-agent first to validate environment before proceeding to BA stage. Do not jump straight to writing code or claim agent invocation merely
+gates. Always invoke precheck-agent first to validate environment before proceeding to BA stage. Do not jump straight to writing code or claim agent invocation merely
 because these instructions exist.
 The orchestrator performs the required BA/Developer memory retrievals and
 approval-gated decision writes described there; do not skip them silently.
-Use `python -m pipeline.controls` for preflight wiring, recorded stage
+Use `python -m pipeline.controls` for precheck wiring, recorded stage
 attempts, explicit human-approval receipts and recovery. It is not a runner
 and never authorizes or invokes an agent itself.
-Initialize with `--preflight-config` to run the automatic readiness gate.
+Initialize with `--precheck-config` to run the automatic readiness gate.
 Do not invoke workers on a missing, blocked or stale report; refresh real
-host evidence and run `controls preflight` once after remediation/resumption.
+host evidence and run `controls precheck` once after remediation/resumption.
 Never fabricate native-hook events or tool availability to pass the gate.
 Use three normal human gates: specification, design and combined completion.
 After completion, record separately authorized draft-PR delivery and the

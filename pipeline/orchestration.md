@@ -39,7 +39,7 @@ Agents never call each other. Each stage reads the previous stage's file and wri
 
 | # | Stage | Input | Output | Check | On Failure | Next |
 |---|---|---|---|---|---|---|
-| 0 | **Preflight** | intent | Environment & tool checks | All tools available | STOP | BA |
+| 0 | **Precheck** | intent | Environment & tool checks | All tools available | STOP | BA |
 | 1 | **BA** | intent | `pipeline/features/feature-N-<slug>.md` | Template, testable DoD | Retry ≤2, then human | **Human approves spec** |
 | 2 | **Design** | Approved spec | `pipeline/planning/feature-N-<slug>/implementation-plan.md` | Every choice traced | Stop, ask human | **Human approves design** |
 | 3 | **Developer** | Approved spec + design | Code + artifact list + decision log | Compiles, files in scope | Retry ≤2, then human | Tester |
@@ -56,7 +56,7 @@ Agents never call each other. Each stage reads the previous stage's file and wri
 
 | Stage | Input Budget | Output Budget | Rationale |
 |---|---|---|---|
-| **Preflight** | 5K tokens | 2K tokens | Environment checks, tool validation |
+| **Precheck** | 5K tokens | 2K tokens | Environment checks, tool validation |
 | **BA** | 80K tokens | 15K tokens | Read up to 20 existing specs/decisions, write new spec |
 | **Design** | 60K tokens | 12K tokens | Read spec, write implementation plan with ADR |
 | **Developer** | 200K tokens | 30K tokens | Read spec+design+rules+codebase context, write code |
@@ -74,9 +74,9 @@ Agents never call each other. Each stage reads the previous stage's file and wri
 
 ## Stages
 
-### 0 — Preflight (checks before starting)
+### 0 — Precheck (checks before starting)
 
-**Role definition:** `.claude/agents/preflight-agent.md`
+**Role definition:** `.claude/agents/precheck-agent.md`
 
 **What it does:** 
 
@@ -94,7 +94,7 @@ Validates environment, tools, wiring, and infrastructure before any feature work
 10. **GitHub Actions Workflow** - PR trigger configured
 
 **Output:** 
-- Preflight report saved to handoff directory: `pipeline/runs/{run_id}/handoffs/preflight-001/handoff.json`
+- Precheck report saved to handoff directory: `pipeline/runs/{run_id}/handoffs/precheck-001/report.json`
 - Contains: all checks passed/failed (10 categories), environment snapshot, tool versions
 
 **Token budget:** 5K input / 2K output
@@ -104,7 +104,7 @@ Validates environment, tools, wiring, and infrastructure before any feature work
 - Report exactly what failed and how to fix it
 - Human must resolve before retrying
 
-See `.claude/agents/preflight-agent.md` for complete check details and remediation steps.
+See `.claude/agents/precheck-agent.md` for complete check details and remediation steps.
 
 ### 1 — BA (turns intent into a spec)
 
@@ -344,7 +344,7 @@ Before declaring a feature "complete" and "shipped", the orchestrator MUST verif
 
 ### Stage Outputs Checklist
 
-- [ ] **Stage 0 (Preflight):** `handoffs/preflight-001/report.json` exists, 9+ checks passed
+- [ ] **Stage 0 (Precheck):** `handoffs/precheck-001/report.json` exists, 9+ checks passed
 - [ ] **Stage 1 (BA):** `pipeline/features/feature-N-*.md` exists and committed
 - [ ] **Stage 2 (Design):** `pipeline/planning/*/implementation-plan.md` exists
 - [ ] **Stage 3 (Developer):** Code committed, builds successfully
@@ -510,7 +510,7 @@ All agents are located in `.claude/agents/`:
 
 | Role | Agent File |
 |---|---|
-| **Preflight** | `.claude/agents/preflight-agent.md` |
+| **Precheck** | `.claude/agents/precheck-agent.md` |
 | **BA** | `.claude/agents/ba-agent.md` |
 | **Design** | `.claude/agents/design-agent.md` |
 | **Developer** | `.claude/agents/developer-agent.md` |
@@ -534,7 +534,7 @@ pipeline/runs/feature-N-run-001/
 ├── state.json                     # Run state, checkpoints, all attempt history
 ├── human-decisions.md             # All human approvals with references
 ├── handoffs/                      # Stage handoff reports
-│   └── preflight-001/
+│   └── precheck-001/
 │       ├── report.json            # Environment checks, tool validation, gate checks, context, hashes
 │       └── ba-memory.json         # BA bounded retrieval receipt
 ├── memory/                        # Memory pipeline evidence
@@ -570,8 +570,8 @@ pipeline/runs/feature-N-run-001/
 
 | Stage | Evidence Type | Primary Location | Archive Location (in run dir) |
 |-------|--------------|------------------|-------------------------------|
-| **0. Preflight** | Environment report | External during run | `handoffs/preflight-001/report.json` |
-| **1. BA** | Spec + memory receipt | `pipeline/features/feature-N-<slug>.md` | Spec committed; memory receipt in `handoffs/preflight-001/ba-memory.json` |
+| **0. Precheck** | Environment report | External during run | `handoffs/precheck-001/report.json` |
+| **1. BA** | Spec + memory receipt | `pipeline/features/feature-N-<slug>.md` | Spec committed; memory receipt in `handoffs/precheck-001/ba-memory.json` |
 | **2. Design** | Implementation plan + ADR | `pipeline/planning/feature-N-<slug>/implementation-plan.md` | Committed (no copy in run dir) |
 | **3. Developer** | Code + memory receipt | Code committed to repo | Memory retrieval in `memory/developer-retrieval.json` |
 | **4. Tester** | Tests + verification results + traceability | Tests committed to repo | `verification/` dir + `traceability.json` |
@@ -598,7 +598,7 @@ All evidence is cryptographically verified:
 python -m pipeline.controls init \
   --spec pipeline/features/feature-N-<slug>.md \
   --design pipeline/planning/feature-N-<slug>/implementation-plan.md \
-  --preflight-config <current-host-config.json> \
+  --precheck-config <current-host-config.json> \
   --state <external-state.json>
 
 # Begin a stage
@@ -626,7 +626,7 @@ python -m pipeline.controls trace \
 **Using CLI orchestrator:**
 
 ```bash
-# Initialize and attempt preflight; Forge currently lacks a preflight config
+# Initialize and attempt precheck; Forge currently lacks a precheck config
 python -m pipeline.forge "develop this feature: <intent>"
 
 # Check status of all runs
@@ -636,17 +636,17 @@ python -m pipeline.forge status
 python -m pipeline.controls recover --state <external-state.json>
 ```
 
-The preflight config must contain real, current host inventory and native hook
+The precheck config must contain real, current host inventory and native hook
 evidence; do not fabricate these to pass the gate. If blocked, retain the
 external state, remediate the reported failures, refresh host evidence, and
-rerun `pipeline.controls preflight` with that state. Neither Forge nor controls
+rerun `pipeline.controls precheck` with that state. Neither Forge nor controls
 launches agents; a supported interactive host coordinates stages and approvals.
 For live MCP, add `--require-live-mcp` at initialization.
 The config specifies `intent`, `repository`, `environment`, `feature`,
 `sources`, memory retrieval settings, integration applicability and the
 current host's observed agents, tools, evidence and hook-event path. The
-preflight implementation validates these fields; the fixture in
-`pipeline/test_preflight.py` illustrates their shape, not real host evidence.
+precheck implementation validates these fields; the fixture in
+`pipeline/test_precheck.py` illustrates their shape, not real host evidence.
 
 ### Pipeline Report
 
@@ -724,7 +724,7 @@ A human-readable summary document generated at run finalization that provides co
 
 | Stage | Input Tokens | Input % | Output Tokens | Output % | Time | Time % | Retries | Status |
 |-------|-------------|---------|---------------|----------|------|--------|---------|--------|
-| Preflight | 4,821 | 96% | 1,893 | 95% | 0.5m | - | 0 | [OK] |
+| Precheck | 4,821 | 96% | 1,893 | 95% | 0.5m | - | 0 | [OK] |
 | Ba | 78,234 | 98% | 14,567 | 97% | 5.0m | - | 1 | [OK] |
 | Design | 58,123 | 97% | 11,234 | 94% | 7.0m | - | 0 | [OK] |
 | Developer | 187,456 | 94% | 28,934 | 96% | 15.0m | 25% | 0 | [OK] |
@@ -1217,7 +1217,7 @@ print(f"Pipeline report: {report_path}")
   "spec": "pipeline/features/feature-2-parts-stock-reservation.md",
   "design": "pipeline/planning/feature-2-parts-stock-reservation/implementation-plan.md",
   "stages": {
-    "preflight": {
+    "precheck": {
       "status": "completed", 
       "timestamp": "2024-01-15T10:00:00Z", 
       "tokens": {"input": 4821, "output": 1893},

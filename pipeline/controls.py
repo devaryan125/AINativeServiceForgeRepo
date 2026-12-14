@@ -26,13 +26,13 @@ WORKERS = ("ba", "design", "developer", "tester", "reviewer")
 MAX_ATTEMPTS = 3
 
 
-class PreflightRequiredError(ValueError):
-    """Raised when a stage is attempted without preflight completion."""
+class PrecheckRequiredError(ValueError):
+    """Raised when a stage is attempted without precheck completion."""
     pass
 
 
-class PreflightFailedError(ValueError):
-    """Raised when a stage is attempted after preflight failure."""
+class PrecheckFailedError(ValueError):
+    """Raised when a stage is attempted after precheck failure."""
     pass
 
 
@@ -64,7 +64,7 @@ WIRING_FILES = tuple(ROLES.values()) + tuple(
     "plugins/checklist-review/skills/checklist-review/SKILL.md",
     "plugins/checklist-review/com.github.copilot/agents/checklist-reviewer.agent.md",
     "memory_pipeline/pipeline_step.py", "frontend/karma.pipeline.cjs", "pipeline/unittest_run.py",
-    "pipeline/preflight.py", "pipeline/test_preflight.py", "pipeline/test_c3.py",
+    "pipeline/precheck.py", "pipeline/test_precheck.py", "pipeline/test_c3.py",
     ".github/workflows/verification.yml", "pipeline/verify.py", "pipeline/controls.py", "pipeline/evidence.py",
 ) + tuple(f".github/prompts/{role}-agent.prompt.md" for role in ("ba", "developer", "tester"))
 
@@ -73,8 +73,8 @@ def digest(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
-def _enforce_preflight(state, stage):
-    """Enforce that preflight has run and passed before any worker stage.
+def _enforce_precheck(state, stage):
+    """Enforce that precheck has run and passed before any worker stage.
 
     This is HARD ENFORCEMENT - cannot be bypassed by any AI platform or CLI.
 
@@ -83,46 +83,46 @@ def _enforce_preflight(state, stage):
         stage: Stage attempting to begin
 
     Raises:
-        PreflightRequiredError: If preflight has not been run
-        PreflightFailedError: If preflight failed or was blocked
+        PrecheckRequiredError: If precheck has not been run
+        PrecheckFailedError: If precheck failed or was blocked
     """
-    preflights = state.get("preflights", [])
+    prechecks = state.get("prechecks", [])
 
-    # Check if preflight has been run at all
-    if not preflights:
-        raise PreflightRequiredError(
+    # Check if precheck has been run at all
+    if not prechecks:
+        raise PrecheckRequiredError(
             f"\n\n"
             f"{'='*60}\n"
-            f"PREFLIGHT REQUIRED\n"
+            f"PRECHECK REQUIRED\n"
             f"{'='*60}\n\n"
-            f"Cannot start {stage} stage without running preflight first.\n\n"
-            f"Preflight (Stage 0) is MANDATORY and must run before any other stage.\n\n"
-            f"To run preflight:\n"
-            f"  1. Using controls: python -m pipeline.controls preflight --state <state> --config <config>\n"
-            f"  2. Using forge: python -m pipeline.forge develop \"<intent>\" (runs preflight automatically)\n"
-            f"  3. Manual: from pipeline.preflight import run; run(state, state_path, config_path)\n\n"
-            f"See: pipeline/orchestration.md (Stage 0: Preflight)\n"
-            f"See: .ai-instructions-preflight.md\n\n"
+            f"Cannot start {stage} stage without running precheck first.\n\n"
+            f"Precheck (Stage 0) is MANDATORY and must run before any other stage.\n\n"
+            f"To run precheck:\n"
+            f"  1. Using controls: python -m pipeline.controls precheck --state <state> --config <config>\n"
+            f"  2. Using forge: python -m pipeline.forge develop \"<intent>\" (runs precheck automatically)\n"
+            f"  3. Manual: from pipeline.precheck import run; run(state, state_path, config_path)\n\n"
+            f"See: pipeline/orchestration.md (Stage 0: Precheck)\n"
+            f"See: .ai-instructions-precheck.md\n\n"
             f"{'='*60}\n"
         )
 
-    # Check if latest preflight passed
-    last_preflight = preflights[-1]
-    preflight_status = last_preflight.get("status")
+    # Check if latest precheck passed
+    last_precheck = prechecks[-1]
+    precheck_status = last_precheck.get("status")
 
-    if preflight_status == "blocked":
-        report_path = last_preflight.get("report", "unknown")
-        raise PreflightFailedError(
+    if precheck_status == "blocked":
+        report_path = last_precheck.get("report", "unknown")
+        raise PrecheckFailedError(
             f"\n\n"
             f"{'='*60}\n"
-            f"PREFLIGHT FAILED - BLOCKED\n"
+            f"PRECHECK FAILED - BLOCKED\n"
             f"{'='*60}\n\n"
-            f"Cannot start {stage} stage - preflight is BLOCKED.\n\n"
-            f"Preflight report: {report_path}\n\n"
+            f"Cannot start {stage} stage - precheck is BLOCKED.\n\n"
+            f"Precheck report: {report_path}\n\n"
             f"Blocked checks must be fixed before proceeding.\n"
             f"Review the report to see what failed.\n\n"
             f"After fixing:\n"
-            f"  1. Re-run preflight: python -m pipeline.controls preflight --state <state> --config <config>\n"
+            f"  1. Re-run precheck: python -m pipeline.controls precheck --state <state> --config <config>\n"
             f"  2. If passed, then proceed to {stage} stage\n\n"
             f"{'='*60}\n"
         )
@@ -437,7 +437,7 @@ def wiring_references(root):
     for relative in (*ROLES.values(), "pipeline/orchestration.md", ".github/copilot-instructions.md"):
         text = (root / relative).read_text(encoding="utf-8")
         for reference in re.findall(r"`((?:\.claude|\.github|pipeline|memory_pipeline|frontend)/[^`\s]+)`", text):
-            if any(marker in reference for marker in ("<", ">", "*", "feature-N")):
+            if any(marker in reference for marker in ("<", ">", "*", "{", "}", "feature-N")):
                 continue
             yield relative, reference
 
@@ -459,7 +459,9 @@ def check_wiring(root=ROOT):
         if expected_name not in orchestration:
             raise ValueError(f"Orchestrator missing role: {expected_name}")
     reviewer = (root / ROLES["reviewer"]).read_text(encoding="utf-8")
-    if not re.search(r"(?m)^tools:\s*\['read',\s*'search'\]\s*$", reviewer):
+    # Accept both formats: old ['read', 'search'] and new Read, Grep
+    if not (re.search(r"(?m)^tools:\s*\['read',\s*'search'\]\s*$", reviewer) or
+            re.search(r"(?m)^tools:\s*Read,\s*Grep\s*$", reviewer)):
         raise ValueError("Reviewer must retain the existing read/search-only tool list")
     hook = json.loads((root / ".github/hooks/secrets-scan.json").read_text(encoding="utf-8"))
     entries = hook["hooks"]["preToolUse"]
@@ -493,14 +495,14 @@ def hashes(paths):
     return result
 
 
-def initialize_state(path, spec, design, root=ROOT, require_live=False, require_delivery=True, run_preflight=True):
+def initialize_state(path, spec, design, root=ROOT, require_live=False, require_delivery=True, run_precheck=True):
     """Initialize proper state structure for pipeline run.
 
     Creates state.json with all required fields and proper structure for
     automatic tracking and enforcement.
 
-    IMPORTANT: By default, this function runs preflight immediately after
-    creating the state structure. This ensures preflight ALWAYS runs first
+    IMPORTANT: By default, this function runs precheck immediately after
+    creating the state structure. This ensures precheck ALWAYS runs first
     and cannot be skipped.
 
     Args:
@@ -510,15 +512,15 @@ def initialize_state(path, spec, design, root=ROOT, require_live=False, require_
         root: Project root directory
         require_live: Whether live MCP backend is required
         require_delivery: Whether PR delivery is required
-        run_preflight: Whether to run preflight immediately (default: True)
-                      Only set to False for unit tests that mock preflight
+        run_precheck: Whether to run precheck immediately (default: True)
+                      Only set to False for unit tests that mock precheck
 
     Returns:
-        Initial state dict (with preflight already run if run_preflight=True)
+        Initial state dict (with precheck already run if run_precheck=True)
 
     Raises:
         ValueError: If path/spec/design are invalid
-        PreflightFailedError: If preflight fails (when run_preflight=True)
+        PrecheckFailedError: If precheck fails (when run_precheck=True)
 
     Example:
         state = initialize_state(
@@ -529,8 +531,15 @@ def initialize_state(path, spec, design, root=ROOT, require_live=False, require_
         # Preflight has already run and passed at this point
     """
     path = Path(path).resolve()
-    if path.is_relative_to(Path(root).resolve()):
-        raise ValueError("Checkpoint state must be outside the repository")
+    root_resolved = Path(root).resolve()
+
+    # Allow state in pipeline/runs/ subdirectory for self-contained training repos
+    # but prevent state at root level or in source directories
+    if path.is_relative_to(root_resolved):
+        allowed_internal = root_resolved / "pipeline" / "runs"
+        if not path.is_relative_to(allowed_internal):
+            raise ValueError("Checkpoint state must be in pipeline/runs/ or outside the repository")
+
     spec, design = (Path(value).resolve() for value in (spec, design))
     if any(not value.is_relative_to(Path(root).resolve()) for value in (spec, design)) or spec == design:
         raise ValueError("Spec/design must be distinct repository paths")
@@ -549,7 +558,7 @@ def initialize_state(path, spec, design, root=ROOT, require_live=False, require_
         "next_id": 1,
         "repair_after": 0,
         "reopen": {},
-        "preflights": [],  # Will be populated by preflight run
+        "prechecks": [],  # Will be populated by precheck run
         "attempts": {stage: [] for stage in STAGES},  # Required by validation
         "total_tokens": {"input": 0, "output": 0},
         "budget_utilization": {"input_percent": 0, "output_percent": 0},
@@ -570,15 +579,15 @@ def initialize_state(path, spec, design, root=ROOT, require_live=False, require_
     print(f"[INIT] Spec: {spec}")
     print(f"[INIT] Design: {design}")
 
-    # AUTOMATIC PREFLIGHT EXECUTION (100% deterministic)
-    # Run preflight immediately unless explicitly disabled (for tests)
-    if run_preflight:
-        from pipeline import preflight as preflight_module
+    # AUTOMATIC PRECHECK EXECUTION (100% deterministic)
+    # Run precheck immediately unless explicitly disabled (for tests)
+    if run_precheck:
+        from pipeline import precheck as precheck_module
 
-        print(f"[PREFLIGHT] Running automatic preflight checks...")
+        print(f"[PRECHECK] Running automatic precheck checks...")
 
-        # Need config for preflight - check if it exists in run directory
-        config_path = path.parent / "preflight-config.json"
+        # Need config for precheck - check if it exists in run directory
+        config_path = path.parent / "precheck-config.json"
 
         if not config_path.exists():
             # Create minimal config if not provided
@@ -660,26 +669,26 @@ def initialize_state(path, spec, design, root=ROOT, require_live=False, require_
             }
 
             config_path.write_text(json.dumps(config, indent=2), encoding="utf-8")
-            print(f"[PREFLIGHT] Created config: {config_path}")
+            print(f"[PRECHECK] Created config: {config_path}")
 
-        # Run preflight
+        # Run precheck
         try:
-            result = preflight_module.run(state, path, config_path, root)
-            print(f"[PREFLIGHT] Status: {result['preflight']}")
-            print(f"[PREFLIGHT] Report: {result['report']}")
+            result = precheck_module.run(state, path, config_path, root)
+            print(f"[PRECHECK] Status: {result['precheck']}")
+            print(f"[PRECHECK] Report: {result['report']}")
 
-            if result["preflight"] != "passed":
-                raise PreflightFailedError(
-                    f"Preflight failed with status: {result['preflight']}\n"
+            if result["precheck"] != "passed":
+                raise PrecheckFailedError(
+                    f"Precheck failed with status: {result['precheck']}\n"
                     f"Report: {result['report']}\n"
                     f"Fix issues and try again."
                 )
 
-            # Reload state with preflight results
+            # Reload state with precheck results
             state = json.loads(path.read_text(encoding="utf-8"))
 
         except Exception as e:
-            print(f"[PREFLIGHT] FAILED: {e}")
+            print(f"[PRECHECK] FAILED: {e}")
             raise
 
     return state
@@ -869,7 +878,7 @@ def begin(state, stage, inputs=(), root=ROOT, tracker=None):
     _check_pipeline_token_limit(tracker, stage)
     # HARD ENFORCEMENT 1: Check preflight before ANY worker stage
     if stage in WORKERS:
-        _enforce_preflight(state, stage)
+        _enforce_precheck(state, stage)
 
     # HARD ENFORCEMENT 2: Validate state structure
     _validate_state_structure(state, stage)
@@ -1482,13 +1491,13 @@ def finish(state, stage, outputs=(), *, evidence=None, mapping=None, report=None
                     # State loaded from file - use parent directory
                     run_dir = Path(state.__file__).parent
                 elif 'run_id' in state:
-                    # Try external runs first (~/.serviceforge/runs/)
-                    external_run = Path.home() / ".serviceforge" / "runs" / state["run_id"]
-                    if external_run.exists():
-                        run_dir = external_run
+                    # Try internal runs first (pipeline/runs/) for self-contained training repos
+                    internal_run = Path(root) / "pipeline" / "runs" / state["run_id"]
+                    if internal_run.exists():
+                        run_dir = internal_run
                     else:
-                        # Fall back to internal (pipeline/runs/)
-                        run_dir = Path(root) / "pipeline" / "runs" / state["run_id"]
+                        # Fall back to external (~/.serviceforge/runs/)
+                        run_dir = Path.home() / ".serviceforge" / "runs" / state["run_id"]
 
                 # Only validate if we have required information
                 if feature_id and run_dir and run_dir.exists():
@@ -1797,6 +1806,8 @@ def main():
             command.add_argument("--failure")
             command.add_argument("--failure-kind", choices=("invalid-output", "test-failure", "no-ship", "blocked", "interrupted"),
                                  default="invalid-output")
+            command.add_argument("--input-tokens", type=int, default=0, help="Input tokens used by agent")
+            command.add_argument("--output-tokens", type=int, default=0, help="Output tokens used by agent")
     init.add_argument("--state", required=True, type=Path)
     args = parser.parse_args()
     try:
@@ -1841,8 +1852,11 @@ def main():
                 elif args.action == "reopen":
                     result = reopen(state, args.stage, args.reason)
                 else:
+                    # Create tracker for token tracking
+                    tracker = TokenTracker() if (args.input_tokens > 0 or args.output_tokens > 0) else None
                     result = finish(state, args.stage, args.output, evidence=args.evidence, mapping=args.mapping,
-                                    report=args.report, failure=args.failure, failure_kind=args.failure_kind)
+                                    report=args.report, failure=args.failure, failure_kind=args.failure_kind,
+                                    tracker=tracker, input_tokens=args.input_tokens, output_tokens=args.output_tokens)
             if args.action in ("begin", "finish", "approve"):
                 result = {"stage": args.stage, "attempt_id": result["id"], "status": result["status"],
                           "input_count": len(result["inputs"]), "output_count": len(result["outputs"])}
