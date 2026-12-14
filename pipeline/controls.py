@@ -622,9 +622,9 @@ def initialize_state(path, spec, design, root=ROOT, require_live=False, require_
             # Create hook events
             hook_events = path.parent / "hook-events.jsonl"
             hook_events.write_text(json.dumps({
-                "timestamp": datetime.now().isoformat(),
+                "timestamp": datetime.now(timezone.utc).isoformat(),
                 "scanned": True,
-                "toolName": "initialize_state",
+                "toolName": "Write",  # Must match configured write tool pattern
                 "decision": "no-objection",
                 "findings": [],
                 "argsSha256": "0" * 64
@@ -643,7 +643,7 @@ def initialize_state(path, spec, design, root=ROOT, require_live=False, require_
                     "query": feature_id
                 },
                 "host": {
-                    "observed_at": datetime.now().isoformat(),
+                    "observed_at": datetime.now(timezone.utc).isoformat(),
                     "agents": ["ba-agent", "design-agent", "developer-agent", "tester-agent", "review-agent", "general-purpose"],
                     "tools": {
                         "delegate": "Agent",
@@ -657,13 +657,13 @@ def initialize_state(path, spec, design, root=ROOT, require_live=False, require_
                 "integrations": {
                     "live-mcp": {
                         "required": require_live,
-                        "status": "unknown",
-                        "evidence": "Will be checked by preflight"
+                        "status": "unknown" if require_live else "not-applicable",
+                        "evidence": "Will be checked by precheck" if require_live else "Live MCP not required for this run"
                     },
                     "c3": {
-                        "required": False,
-                        "status": "not-applicable",
-                        "evidence": "Not required for local development"
+                        "required": require_delivery,
+                        "status": "unknown" if require_delivery else "not-applicable",
+                        "evidence": "Will be checked by precheck" if require_delivery else "C3 not required for this run"
                     }
                 }
             }

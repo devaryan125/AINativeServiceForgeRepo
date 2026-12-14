@@ -63,6 +63,8 @@ def init_feature(intent: str) -> dict:
         path=str(state_path),
         spec=str(spec_path),
         design=str(design_path),
+        require_live=True,  # Full pipeline requires live MCP backend
+        require_delivery=True,  # Full pipeline requires PR delivery
         run_precheck=True  # Automatic precheck
     )
 
