@@ -103,7 +103,7 @@ def bindings(config_path, config, root):
     return hashes(paths)
 
 
-def integration(name, config, require_live, require_delivery=False):
+def integration(name, config, require_live, require_delivery=False, root=ROOT):
     data = config["integrations"][name]
     if not isinstance(data["required"], bool) or not isinstance(data.get("evidence"), str) or not data["evidence"].strip():
         raise ValueError(f"{name} must explicitly declare applicability and evidence/reason")
@@ -131,10 +131,44 @@ def integration(name, config, require_live, require_delivery=False):
     if isinstance(data.get("tools"), list):
         detail["tools"] = data["tools"]
 
-    # For live-mcp: verify backend accessibility
+    # For live-mcp: verify backend accessibility and MCP server script
     if name == "live-mcp":
         detail["backend"] = backend_readiness()
-        detail["verification"] = "Backend reachable, MCP tools will be verified during usage"
+
+        # Verify MCP server script can be imported (simulates what host does)
+        try:
+            venv_python = root / "mcp_server" / ".venv" / "Scripts" / "python.exe"
+            if not venv_python.exists():
+                raise ValueError(f"MCP server venv not found: {venv_python}")
+
+            # Test MCP server can import and get base_url
+            result = subprocess.run(
+                [str(venv_python), "-c",
+                 "from mcp_server.server import base_url; print(base_url())"],
+                capture_output=True, text=True, timeout=5, cwd=str(root)
+            )
+
+            if result.returncode != 0:
+                raise ValueError(f"MCP server script failed to import: {result.stderr.strip()}")
+
+            mcp_base_url = result.stdout.strip()
+            if mcp_base_url != detail["backend"]["base_url"]:
+                raise ValueError(
+                    f"MCP server base_url mismatch: "
+                    f"MCP={mcp_base_url}, Backend={detail['backend']['base_url']}"
+                )
+
+            detail["mcp_server"] = {
+                "script": "validated",
+                "venv": str(venv_python),
+                "base_url": mcp_base_url
+            }
+            detail["verification"] = (
+                "Backend reachable, MCP server script validated. "
+                "MCP tools availability depends on host connection (VSCode/Claude Code)."
+            )
+        except (subprocess.SubprocessError, FileNotFoundError) as exc:
+            raise ValueError(f"MCP server validation failed: {exc}")
 
     # For c3: verify GitHub CLI
     if name == "c3":
@@ -239,7 +273,7 @@ def run(state, state_path, config_path, root=ROOT):
         for name in ("live-mcp", "c3"):
             try:
                 status, detail = integration(name, config, state["require_live"],
-                                             state.get("delivery_required", False))
+                                             state.get("delivery_required", False), root)
                 checks.append({"id": name, "status": status, "detail": detail})
                 if name == "live-mcp" and status == "passed":
                     captured["live-backend"] = detail["backend"]
@@ -279,7 +313,7 @@ def readiness(state, root=ROOT):
             raise ValueError("Precheck is stale: configuration, repository, tools, memory or source bindings changed")
         host(config)
         hook(config, root)
-        status, detail = integration("live-mcp", config, state["require_live"])
+        status, detail = integration("live-mcp", config, state["require_live"], False, root)
         if status == "passed" and detail["backend"]["base_url"] != report["live_backend"]["base_url"]:
             raise ValueError("Live MCP backend origin changed; rerun precheck for the selected backend")
         if digest(report["memory"]["receipt"]) != report["memory"]["sha256"]:
